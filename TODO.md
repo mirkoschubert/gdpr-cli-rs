@@ -11,10 +11,10 @@
 ## Detection Coverage
 - [x] Analytics host and code-signature detection
 - [x] WordPress tracking hints (`pixel.wp.com`, `stats.wp.com`, `s.w.org`)
-- [ ] Expanded tracker catalog (Meta Pixel, TikTok, LinkedIn, Hotjar, etc.)
+- [x] Expanded tracker catalog (Meta Pixel, TikTok, LinkedIn, Hotjar, etc.)
 - [ ] Cookie/CMP behavior analysis (before consent vs after consent)
 - [ ] Fingerprinting signal detection (canvas/webgl/audio APIs)
-- [ ] CDN and third-party classification rules from external JSON catalog
+- [x] CDN and third-party classification rules from external JSON catalog
 
 ## CLI / UX
 - [x] Human and JSON output modes

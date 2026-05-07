@@ -1,4 +1,5 @@
 use crate::model::{Evidence, Finding};
+use crate::rule_catalog::known_host_rules;
 use std::collections::HashSet;
 use url::Url;
 
@@ -172,6 +173,25 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         });
     }
 
+    for rule in known_host_rules() {
+        let hits: Vec<Evidence> = evidence
+            .iter()
+            .filter(|e| e.url.contains(&rule.host))
+            .cloned()
+            .collect();
+        if !hits.is_empty() {
+            findings.push(Finding {
+                tech_id: rule.tech_id,
+                category: rule.category,
+                severity: rule.severity,
+                title: rule.title,
+                description: rule.description,
+                confidence: "medium".to_string(),
+                evidence: hits,
+            });
+        }
+    }
+
     findings
 }
 
@@ -221,5 +241,17 @@ mod tests {
 
         assert_eq!(third_party.evidence.len(), 1);
         assert!(third_party.evidence[0].url.contains("fonts.googleapis.com"));
+    }
+
+    #[test]
+    fn finds_known_services_from_catalog() {
+        let evidence = vec![ev(
+            "https://connect.facebook.net/en_US/fbevents.js",
+            "script",
+            None,
+        )];
+
+        let findings = detect_findings("https://example.com", &evidence);
+        assert!(findings.iter().any(|f| f.tech_id == "meta-pixel"));
     }
 }

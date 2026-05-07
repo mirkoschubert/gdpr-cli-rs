@@ -2,6 +2,7 @@ pub mod cli;
 pub mod detectors;
 pub mod dynamic_scan;
 pub mod model;
+pub mod rule_catalog;
 pub mod static_scan;
 
 use anyhow::{Context, Result};

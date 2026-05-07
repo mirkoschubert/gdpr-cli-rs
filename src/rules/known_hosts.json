@@ -1,0 +1,74 @@
+[
+  {
+    "host": "google-analytics.com",
+    "tech_id": "google-analytics",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Google Analytics erkannt",
+    "description": "Google Analytics Endpunkte wurden im Seitenverkehr gefunden."
+  },
+  {
+    "host": "googletagmanager.com",
+    "tech_id": "google-tag-manager",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Google Tag Manager erkannt",
+    "description": "Google Tag Manager Endpunkte wurden im Seitenverkehr gefunden."
+  },
+  {
+    "host": "connect.facebook.net",
+    "tech_id": "meta-pixel",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Meta Pixel/Facebook Connect erkannt",
+    "description": "Facebook/Meta Tracking- oder Connect-Skripte wurden gefunden."
+  },
+  {
+    "host": "analytics.tiktok.com",
+    "tech_id": "tiktok-pixel",
+    "category": "tracking",
+    "severity": "high",
+    "title": "TikTok Pixel erkannt",
+    "description": "TikTok Analytics/Pixels wurden im Seitenverkehr gefunden."
+  },
+  {
+    "host": "px.ads.linkedin.com",
+    "tech_id": "linkedin-insight",
+    "category": "tracking",
+    "severity": "high",
+    "title": "LinkedIn Insight Tag erkannt",
+    "description": "LinkedIn Tracking-Endpunkte wurden gefunden."
+  },
+  {
+    "host": "static.hotjar.com",
+    "tech_id": "hotjar",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Hotjar erkannt",
+    "description": "Hotjar Skripte/Endpunkte wurden gefunden."
+  },
+  {
+    "host": "cdnjs.cloudflare.com",
+    "tech_id": "cloudflare-cdnjs",
+    "category": "cdn",
+    "severity": "warn",
+    "title": "Cloudflare CDNJS erkannt",
+    "description": "Ressourcen werden ueber das CDNJS-Netzwerk geladen."
+  },
+  {
+    "host": "fonts.googleapis.com",
+    "tech_id": "google-fonts-css",
+    "category": "fonts",
+    "severity": "warn",
+    "title": "Google Fonts API erkannt",
+    "description": "Stylesheets werden von Google Fonts geladen."
+  },
+  {
+    "host": "fonts.gstatic.com",
+    "tech_id": "google-fonts-assets",
+    "category": "fonts",
+    "severity": "warn",
+    "title": "Google Fonts Assets erkannt",
+    "description": "Font-Dateien werden von Google Fonts geladen."
+  }
+]
