@@ -10,8 +10,10 @@ use model::Finding;
 use std::fs;
 
 pub fn run_detection_on_html(base_url: &str, html: &str) -> Vec<Finding> {
-    let evidence = static_scan::collect_document_evidence_for_test(base_url, html);
-    detectors::detect_findings(base_url, &evidence)
+    let normalized =
+        static_scan::normalize_scan_url(base_url).unwrap_or_else(|_| "https://example.com/".to_string());
+    let evidence = static_scan::collect_document_evidence_for_test(&normalized, html);
+    detectors::detect_findings(&normalized, &evidence)
 }
 
 pub fn run_detection_on_file(base_url: &str, input_file: &str) -> Result<Vec<Finding>> {

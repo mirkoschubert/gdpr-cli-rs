@@ -54,7 +54,12 @@ fn collect_dynamic_dom_evidence(target: &Url, html: &str) -> Vec<Evidence> {
 }
 
 pub async fn run_dynamic_scan(url: &str) -> Result<Vec<Evidence>> {
-    let target = Url::parse(url)?;
+    let normalized = if url.starts_with("http://") || url.starts_with("https://") {
+        url.to_string()
+    } else {
+        format!("https://{url}")
+    };
+    let target = Url::parse(&normalized)?;
     let playwright = Playwright::launch().await?;
     let browser = match playwright.chromium().launch().await {
         Ok(browser) => browser,
@@ -79,7 +84,7 @@ pub async fn run_dynamic_scan(url: &str) -> Result<Vec<Evidence>> {
     };
     let page = browser.new_page().await?;
 
-    let _ = page.goto(url, None).await?;
+    let _ = page.goto(&normalized, None).await?;
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
 
     let rendered_html = page.content().await.unwrap_or_default();

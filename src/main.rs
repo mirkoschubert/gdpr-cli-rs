@@ -7,7 +7,7 @@ use gdpr_cli_rs::detectors::detect_findings;
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
 use gdpr_cli_rs::model::Finding;
 use gdpr_cli_rs::run_detection_on_file;
-use gdpr_cli_rs::static_scan::{run_static_scan, ScanSummary};
+use gdpr_cli_rs::static_scan::{normalize_scan_url, run_static_scan, ScanSummary};
 use std::collections::BTreeMap;
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -260,13 +260,14 @@ async fn main() -> Result<()> {
                 .url
                 .clone()
                 .unwrap_or_else(|| "https://example.com".to_string());
+            let normalized_base_url = normalize_scan_url(&base_url).unwrap_or(base_url.clone());
 
             let (findings, summary, display_url) = if let Some(input_file) = scan.input_file.as_deref() {
                 if show_progress {
                     status("Using local input file", scan.verbose);
                 }
                 (
-                    run_detection_on_file(&base_url, input_file)?,
+                    run_detection_on_file(&normalized_base_url, input_file)?,
                     None,
                     base_url.clone(),
                 )
@@ -274,20 +275,21 @@ async fn main() -> Result<()> {
                 let scan_url = scan.url.as_deref().ok_or_else(|| {
                     anyhow::anyhow!("please provide a URL or use --input-file <path>")
                 })?;
+                let normalized_scan_url = normalize_scan_url(scan_url)?;
                 if show_progress {
                     status("Checking the URL...", scan.verbose);
                     status("Loading HTML and static assets...", scan.verbose);
                 }
-                let (mut evidence, summary) = run_static_scan(scan_url).await?;
+                let (mut evidence, summary) = run_static_scan(&normalized_scan_url).await?;
                 if scan.dynamic {
                     if show_progress {
                         status("Running dynamic browser analysis...", scan.verbose);
                     }
-                    let mut dynamic_evidence = run_dynamic_scan(scan_url).await?;
+                    let mut dynamic_evidence = run_dynamic_scan(&normalized_scan_url).await?;
                     evidence.append(&mut dynamic_evidence);
                 }
                 (
-                    detect_findings(scan_url, &evidence),
+                    detect_findings(&normalized_scan_url, &evidence),
                     Some(summary),
                     scan_url.to_string(),
                 )

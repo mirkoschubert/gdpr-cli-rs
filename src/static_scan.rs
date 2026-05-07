@@ -14,6 +14,10 @@ use url::Url;
 use crate::model::Evidence;
 use serde::Serialize;
 
+pub fn normalize_scan_url(input: &str) -> Result<String> {
+    Ok(normalize_url(input)?.to_string())
+}
+
 fn normalize_url(input: &str) -> Result<Url> {
     if input.starts_with("http://") || input.starts_with("https://") {
         Url::parse(input).context("invalid URL")
@@ -414,6 +418,12 @@ mod tests {
     fn normalize_url_adds_https_when_missing() {
         let url = normalize_url("example.com").expect("URL should normalize");
         assert_eq!(url.as_str(), "https://example.com/");
+    }
+
+    #[test]
+    fn normalize_scan_url_returns_https_string_when_missing_scheme() {
+        let normalized = normalize_scan_url("spiegel.de").expect("URL should normalize");
+        assert_eq!(normalized, "https://spiegel.de/");
     }
 
     #[test]

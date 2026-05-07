@@ -103,3 +103,21 @@ fn scan_writes_json_report_to_out_file() {
     let parsed: Value = serde_json::from_str(&written).expect("output file should contain json");
     assert!(parsed.is_array(), "report file should contain finding array");
 }
+
+#[test]
+fn scan_accepts_base_url_without_scheme_in_input_file_mode() {
+    let input_file = write_fixture_file();
+
+    Command::cargo_bin("gdpr-cli-rs")
+        .expect("binary should build")
+        .args([
+            "scan",
+            "spiegel.de",
+            "--input-file",
+            input_file.path().to_str().expect("utf8 path"),
+            "--output",
+            "json",
+        ])
+        .assert()
+        .success();
+}
