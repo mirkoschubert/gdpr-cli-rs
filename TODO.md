@@ -32,10 +32,10 @@
 - [x] Dynamic scan smoke test behind opt-in env var
 
 ## Performance / Reliability
-- [ ] Request timeouts and retry strategy tuning
-- [ ] Configurable limits for downloaded asset bodies
+- [x] Request timeouts and retry strategy tuning
+- [x] Configurable limits for downloaded asset bodies
 - [ ] Local cache for previously seen assets
-- [ ] Parallel fetch pipeline for static assets
+- [x] Parallel fetch pipeline for static assets
 
 ## Project Workflow
 - [x] Local git repository initialized

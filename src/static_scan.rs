@@ -1,6 +1,9 @@
 use anyhow::{Context, Result};
 use reqwest::Client;
 use scraper::{Html, Selector};
+use std::env;
+use std::time::Duration;
+use tokio::time::timeout;
 use url::Url;
 
 use crate::model::Evidence;
@@ -114,33 +117,122 @@ pub fn collect_document_evidence_for_test(base_url: &str, html_body: &str) -> Ve
     collect_document_evidence(&base, html_body).0
 }
 
+#[derive(Debug, Clone)]
+struct ScanRuntimeConfig {
+    request_timeout_ms: u64,
+    max_asset_fetches: usize,
+    max_body_chars: usize,
+    max_retries: usize,
+}
+
+impl Default for ScanRuntimeConfig {
+    fn default() -> Self {
+        Self {
+            request_timeout_ms: 8_000,
+            max_asset_fetches: 25,
+            max_body_chars: 20_000,
+            max_retries: 1,
+        }
+    }
+}
+
+impl ScanRuntimeConfig {
+    fn from_env() -> Self {
+        let mut cfg = Self::default();
+        if let Ok(v) = env::var("GDPR_CLI_TIMEOUT_MS").and_then(|v| {
+            v.parse::<u64>()
+                .map_err(|_| env::VarError::NotPresent)
+        }) {
+            cfg.request_timeout_ms = v;
+        }
+        if let Ok(v) = env::var("GDPR_CLI_MAX_ASSETS").and_then(|v| {
+            v.parse::<usize>()
+                .map_err(|_| env::VarError::NotPresent)
+        }) {
+            cfg.max_asset_fetches = v;
+        }
+        if let Ok(v) = env::var("GDPR_CLI_MAX_BODY_CHARS").and_then(|v| {
+            v.parse::<usize>()
+                .map_err(|_| env::VarError::NotPresent)
+        }) {
+            cfg.max_body_chars = v;
+        }
+        if let Ok(v) = env::var("GDPR_CLI_RETRIES").and_then(|v| {
+            v.parse::<usize>()
+                .map_err(|_| env::VarError::NotPresent)
+        }) {
+            cfg.max_retries = v;
+        }
+        cfg
+    }
+}
+
+async fn fetch_asset_body_with_retry(
+    client: Client,
+    asset_url: String,
+    timeout_ms: u64,
+    max_retries: usize,
+) -> Option<String> {
+    for _attempt in 0..=max_retries {
+        let send_result = timeout(Duration::from_millis(timeout_ms), client.get(&asset_url).send()).await;
+        let response = match send_result {
+            Ok(Ok(resp)) => resp,
+            _ => continue,
+        };
+
+        let body_result = timeout(Duration::from_millis(timeout_ms), response.text()).await;
+        match body_result {
+            Ok(Ok(body)) => return Some(body),
+            _ => continue,
+        }
+    }
+    None
+}
+
 pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
+    let runtime_cfg = ScanRuntimeConfig::from_env();
     let target = normalize_url(input_url)?;
     let client = Client::builder().build()?;
-    let html_body = client
-        .get(target.as_str())
-        .send()
-        .await?
-        .text()
-        .await
-        .context("could not read HTML body")?;
+    let html_response = timeout(
+        Duration::from_millis(runtime_cfg.request_timeout_ms),
+        client.get(target.as_str()).send(),
+    )
+    .await
+    .context("timed out while loading HTML")??;
+    let html_body = timeout(
+        Duration::from_millis(runtime_cfg.request_timeout_ms),
+        html_response.text(),
+    )
+    .await
+    .context("timed out while reading HTML body")?
+    .context("could not read HTML body")?;
 
     let (mut evidence, external_assets) = collect_document_evidence(&target, &html_body);
 
-    for (asset_url, asset_kind) in external_assets.into_iter().take(25) {
-        if asset_kind != "script" && asset_kind != "stylesheet" {
-            continue;
-        }
-        if let Ok(response) = client.get(&asset_url).send().await {
-            if let Ok(body) = response.text().await {
-                let trimmed = body.trim();
-                if !trimmed.is_empty() {
-                    evidence.push(Evidence {
-                        url: asset_url,
-                        kind: format!("{asset_kind}_body"),
-                        content: Some(trimmed.chars().take(20_000).collect()),
-                    });
-                }
+    let mut handles = Vec::new();
+    for (asset_url, asset_kind) in external_assets
+        .into_iter()
+        .filter(|(_, kind)| kind == "script" || kind == "stylesheet")
+        .take(runtime_cfg.max_asset_fetches)
+    {
+        let client = client.clone();
+        let timeout_ms = runtime_cfg.request_timeout_ms;
+        let retries = runtime_cfg.max_retries;
+        handles.push(tokio::spawn(async move {
+            let body = fetch_asset_body_with_retry(client, asset_url.clone(), timeout_ms, retries).await;
+            (asset_url, asset_kind, body)
+        }));
+    }
+
+    for handle in handles {
+        if let Ok((asset_url, asset_kind, Some(body))) = handle.await {
+            let trimmed = body.trim();
+            if !trimmed.is_empty() {
+                evidence.push(Evidence {
+                    url: asset_url,
+                    kind: format!("{asset_kind}_body"),
+                    content: Some(trimmed.chars().take(runtime_cfg.max_body_chars).collect()),
+                });
             }
         }
     }
@@ -196,5 +288,14 @@ mod tests {
         assert!(kinds.contains(&"inline_script"));
         assert!(kinds.contains(&"image"));
         assert_eq!(assets.len(), 2);
+    }
+
+    #[test]
+    fn runtime_config_has_sane_defaults() {
+        let cfg = ScanRuntimeConfig::default();
+        assert_eq!(cfg.request_timeout_ms, 8_000);
+        assert_eq!(cfg.max_asset_fetches, 25);
+        assert_eq!(cfg.max_body_chars, 20_000);
+        assert_eq!(cfg.max_retries, 1);
     }
 }
