@@ -75,6 +75,7 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         .filter_map(|e| e.content.as_deref())
         .collect::<Vec<_>>()
         .join("\n");
+    let joined_code_lower = joined_code.to_ascii_lowercase();
 
     let analytics_hits: Vec<Evidence> = evidence
         .iter()
@@ -92,7 +93,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         })
         .cloned()
         .collect();
-    if !analytics_hits.is_empty() {
+    let analytics_detected = !analytics_hits.is_empty();
+    if analytics_detected {
         findings.push(Finding {
             tech_id: "analytics".to_string(),
             category: "tracking".to_string(),
@@ -101,6 +103,50 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             description: "Externe Analytics- oder Tracking-Endpunkte wurden erkannt.".to_string(),
             confidence: "medium".to_string(),
             evidence: analytics_hits,
+        });
+    }
+
+    let cmp_hits: Vec<Evidence> = evidence
+        .iter()
+        .filter(|e| {
+            hosts_match(
+                &e.url.to_ascii_lowercase(),
+                &[
+                    "cookiebot",
+                    "onetrust",
+                    "complianz",
+                    "borlabs",
+                    "consentmanager",
+                    "didomi",
+                ],
+            ) || e.url.to_ascii_lowercase().contains("cookie")
+        })
+        .cloned()
+        .collect();
+    let cmp_code_hit = joined_code_lower.contains("cookieconsent")
+        || joined_code_lower.contains("consent banner")
+        || joined_code_lower.contains("onetrust")
+        || joined_code_lower.contains("borlabs");
+    let cmp_detected = !cmp_hits.is_empty() || cmp_code_hit;
+    if cmp_detected {
+        findings.push(Finding {
+            tech_id: "cmp-detected".to_string(),
+            category: "consent".to_string(),
+            severity: "info".to_string(),
+            title: "Consent-Management Hinweise gefunden".to_string(),
+            description: "Es wurden Hinweise auf ein Cookie-/Consent-Management-System erkannt."
+                .to_string(),
+            confidence: "medium".to_string(),
+            evidence: if cmp_hits.is_empty() {
+                evidence
+                    .iter()
+                    .filter(|e| e.kind.contains("script"))
+                    .take(2)
+                    .cloned()
+                    .collect()
+            } else {
+                cmp_hits
+            },
         });
     }
 
@@ -121,6 +167,38 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             evidence: evidence
                 .iter()
                 .filter(|e| e.kind.contains("script") || e.kind == "script_body")
+                .take(3)
+                .cloned()
+                .collect(),
+        });
+    }
+
+    let fingerprinting_terms = [
+        "canvas.todataurl",
+        "getcontext('webgl",
+        "getcontext(\"webgl",
+        "audiocontext",
+        "offlineaudiocontext",
+        "navigator.plugins",
+        "devicememory",
+        "fingerprintjs",
+    ];
+    let has_fingerprinting_signal = fingerprinting_terms
+        .iter()
+        .any(|term| joined_code_lower.contains(term));
+    if has_fingerprinting_signal {
+        findings.push(Finding {
+            tech_id: "fingerprinting-signal".to_string(),
+            category: "tracking".to_string(),
+            severity: "high".to_string(),
+            title: "Fingerprinting-Signale erkannt".to_string(),
+            description:
+                "Im JavaScript wurden APIs/Muster erkannt, die auf Browser-Fingerprinting hindeuten koennen."
+                    .to_string(),
+            confidence: "medium".to_string(),
+            evidence: evidence
+                .iter()
+                .filter(|e| e.kind.contains("script"))
                 .take(3)
                 .cloned()
                 .collect(),
@@ -217,6 +295,20 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
                 })
                 .cloned()
                 .collect(),
+        });
+    }
+
+    if (analytics_detected || analytics_code_match) && cmp_detected {
+        findings.push(Finding {
+            tech_id: "possible-pre-consent-tracking".to_string(),
+            category: "consent".to_string(),
+            severity: "high".to_string(),
+            title: "Moegliches Tracking vor Consent".to_string(),
+            description:
+                "Tracking- und CMP-Hinweise wurden gleichzeitig erkannt. Bitte pruefen, ob Tracking erst nach Einwilligung startet."
+                    .to_string(),
+            confidence: "medium".to_string(),
+            evidence: evidence.iter().take(4).cloned().collect(),
         });
     }
 
@@ -324,5 +416,39 @@ mod tests {
             .expect("google analytics finding should exist");
         assert_eq!(ga.confidence, "high");
         assert!(ga.evidence.len() >= 2);
+    }
+
+    #[test]
+    fn detects_fingerprinting_signals_from_script_content() {
+        let evidence = vec![ev(
+            "inline:script:0",
+            "inline_script",
+            Some("const ctx = canvas.toDataURL(); const ac = new AudioContext();"),
+        )];
+        let findings = detect_findings("https://example.com", &evidence);
+        assert!(findings
+            .iter()
+            .any(|f| f.tech_id == "fingerprinting-signal"));
+    }
+
+    #[test]
+    fn detects_cmp_and_possible_pre_consent_tracking() {
+        let evidence = vec![
+            ev(
+                "https://cdn.cookielaw.org/consent.js",
+                "script",
+                None,
+            ),
+            ev(
+                "https://www.googletagmanager.com/gtag/js?id=UA-1-1",
+                "script",
+                Some("gtag('config', 'UA-1-1')"),
+            ),
+        ];
+        let findings = detect_findings("https://example.com", &evidence);
+        assert!(findings.iter().any(|f| f.tech_id == "cmp-detected"));
+        assert!(findings
+            .iter()
+            .any(|f| f.tech_id == "possible-pre-consent-tracking"));
     }
 }
