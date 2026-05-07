@@ -43,6 +43,11 @@ pub(crate) fn collect_document_evidence(
     let document = Html::parse_document(html_body);
     let script_sel = Selector::parse("script[src]").expect("valid selector");
     let css_sel = Selector::parse("link[rel='stylesheet'][href]").expect("valid selector");
+    let dns_prefetch_sel =
+        Selector::parse("link[rel='dns-prefetch'][href]").expect("valid selector");
+    let preconnect_sel =
+        Selector::parse("link[rel='preconnect'][href]").expect("valid selector");
+    let prefetch_sel = Selector::parse("link[rel='prefetch'][href]").expect("valid selector");
     let img_sel = Selector::parse("img[src]").expect("valid selector");
     let meta_sel = Selector::parse("meta[name='generator'][content]").expect("valid selector");
     let inline_script_sel = Selector::parse("script:not([src])").expect("valid selector");
@@ -72,6 +77,36 @@ pub(crate) fn collect_document_evidence(
             evidence.push(Evidence {
                 url: href,
                 kind: "stylesheet".to_string(),
+                content: None,
+            });
+        }
+    }
+
+    for el in document.select(&dns_prefetch_sel) {
+        if let Some(href) = el.value().attr("href").and_then(|v| resolve_url(target, v)) {
+            evidence.push(Evidence {
+                url: href,
+                kind: "dns_prefetch".to_string(),
+                content: None,
+            });
+        }
+    }
+
+    for el in document.select(&preconnect_sel) {
+        if let Some(href) = el.value().attr("href").and_then(|v| resolve_url(target, v)) {
+            evidence.push(Evidence {
+                url: href,
+                kind: "preconnect".to_string(),
+                content: None,
+            });
+        }
+    }
+
+    for el in document.select(&prefetch_sel) {
+        if let Some(href) = el.value().attr("href").and_then(|v| resolve_url(target, v)) {
+            evidence.push(Evidence {
+                url: href,
+                kind: "prefetch".to_string(),
                 content: None,
             });
         }
@@ -444,6 +479,9 @@ mod tests {
               <head>
                 <meta name="generator" content="WordPress 6.0" />
                 <link rel="stylesheet" href="/style.css" />
+                <link rel="dns-prefetch" href="//fonts.googleapis.com" />
+                <link rel="preconnect" href="https://fonts.gstatic.com" />
+                <link rel="prefetch" href="/next-chunk.js" />
                 <style>body { color: black; }</style>
               </head>
               <body>
@@ -459,6 +497,9 @@ mod tests {
 
         assert!(kinds.contains(&"meta"));
         assert!(kinds.contains(&"stylesheet"));
+        assert!(kinds.contains(&"dns_prefetch"));
+        assert!(kinds.contains(&"preconnect"));
+        assert!(kinds.contains(&"prefetch"));
         assert!(kinds.contains(&"inline_style"));
         assert!(kinds.contains(&"script"));
         assert!(kinds.contains(&"inline_script"));

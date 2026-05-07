@@ -20,8 +20,17 @@ fn filter_findings_for_selected_sections(findings: Vec<Finding>, scan: &gdpr_cli
         .into_iter()
         .filter(|f| {
             (scan.fonts && f.category == "fonts")
-                || (scan.analytics && (f.category == "tracking" || f.tech_id.contains("analytics") || f.tech_id.contains("tag-manager")))
-                || (scan.prefetching && (f.category == "network" || f.tech_id.contains("prefetch")))
+                || (scan.analytics
+                    && (f.category == "tracking"
+                        || f.category == "analytics"
+                        || f.tech_id.contains("analytics")
+                        || f.tech_id.contains("tag-manager")
+                        || f.tech_id.contains("matomo")))
+                || (scan.prefetching
+                    && (f.category == "network"
+                        || f.category == "prefetching"
+                        || f.tech_id.contains("prefetch")
+                        || f.tech_id.contains("preconnect")))
                 || (scan.ssl && f.category == "ssl")
         })
         .collect()

@@ -1,5 +1,6 @@
 use crate::model::{Evidence, Finding};
 use crate::rule_catalog::known_host_rules;
+use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use url::Url;
 
@@ -191,6 +192,81 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         });
     }
 
+    let gtm_id_re = Regex::new(r"GTM-[A-Z0-9]+").expect("valid gtm regex");
+    let ga_id_re =
+        Regex::new(r"(UA-\d+-\d+|G-[A-Z0-9]*\d[A-Z0-9]*)").expect("valid ga regex");
+    let matomo_site_re =
+        Regex::new(r#"setSiteId\(['"]?(\d+)['"]?\)"#).expect("valid matomo regex");
+
+    let mut gtm_ids = gtm_id_re
+        .find_iter(&joined_code)
+        .map(|m| m.as_str().to_string())
+        .collect::<HashSet<_>>();
+    let mut ga_ids = ga_id_re
+        .find_iter(&joined_code)
+        .map(|m| m.as_str().to_string())
+        .collect::<HashSet<_>>();
+    let mut matomo_site_ids = matomo_site_re
+        .captures_iter(&joined_code)
+        .filter_map(|cap| cap.get(1).map(|m| m.as_str().to_string()))
+        .collect::<HashSet<_>>();
+
+    for ev in evidence {
+        for m in gtm_id_re.find_iter(&ev.url) {
+            gtm_ids.insert(m.as_str().to_string());
+        }
+        for m in ga_id_re.find_iter(&ev.url) {
+            ga_ids.insert(m.as_str().to_string());
+        }
+    }
+
+    let anonymize_ip = joined_code_lower.contains("anonymize_ip")
+        || joined_code_lower.contains("anonymizeip");
+    let force_ssl = joined_code_lower.contains("forcessl")
+        || joined_code_lower.contains("force_ssl");
+
+    if !gtm_ids.is_empty() || !ga_ids.is_empty() || !matomo_site_ids.is_empty() || anonymize_ip || force_ssl {
+        let mut details = Vec::new();
+        if !ga_ids.is_empty() {
+            let mut sorted = ga_ids.drain().collect::<Vec<_>>();
+            sorted.sort();
+            details.push(format!("GA IDs: {}", sorted.join(", ")));
+        }
+        if !gtm_ids.is_empty() {
+            let mut sorted = gtm_ids.drain().collect::<Vec<_>>();
+            sorted.sort();
+            details.push(format!("GTM IDs: {}", sorted.join(", ")));
+        }
+        if !matomo_site_ids.is_empty() {
+            let mut sorted = matomo_site_ids.drain().collect::<Vec<_>>();
+            sorted.sort();
+            details.push(format!("Matomo site IDs: {}", sorted.join(", ")));
+        }
+        details.push(format!(
+            "anonymize_ip: {}",
+            if anonymize_ip { "detected" } else { "not detected" }
+        ));
+        details.push(format!(
+            "force_ssl: {}",
+            if force_ssl { "detected" } else { "not detected" }
+        ));
+
+        findings.push(Finding {
+            tech_id: "analytics-config-details".to_string(),
+            category: "analytics".to_string(),
+            severity: "info".to_string(),
+            title: "Analytics configuration details".to_string(),
+            description: details.join(" | "),
+            confidence: "medium".to_string(),
+            evidence: evidence
+                .iter()
+                .filter(|e| e.kind.contains("script") || e.kind == "script_body")
+                .take(4)
+                .cloned()
+                .collect(),
+        });
+    }
+
     let fingerprinting_terms = [
         "canvas.todataurl",
         "getcontext('webgl",
@@ -240,6 +316,120 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         });
     }
 
+    let font_family_re =
+        Regex::new(r#"font-family\s*:\s*['"]?([^;'"\n]+)"#).expect("valid font-family regex");
+    let font_style_re = Regex::new(r"font-style\s*:\s*([a-zA-Z-]+)").expect("valid font-style regex");
+    let font_weight_re =
+        Regex::new(r"font-weight\s*:\s*([a-zA-Z0-9-]+)").expect("valid font-weight regex");
+
+    let css_blob = evidence
+        .iter()
+        .filter(|e| e.kind == "stylesheet_body" || e.kind == "inline_style")
+        .filter_map(|e| e.content.as_deref())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let family_token_re = Regex::new(r"^[A-Za-z0-9 _-]{2,40}$").expect("valid font token regex");
+    let mut families = HashSet::new();
+    for cap in font_family_re.captures_iter(&css_blob) {
+        let raw = cap
+            .get(1)
+            .map(|m| m.as_str())
+            .unwrap_or_default();
+        for token in raw.split(',') {
+            let cleaned = token.trim().trim_matches('\'').trim_matches('"').to_string();
+            if cleaned.is_empty() {
+                continue;
+            }
+            let cleaned_lower = cleaned.to_ascii_lowercase();
+            if matches!(
+                cleaned_lower.as_str(),
+                "serif" | "sans-serif" | "monospace" | "inherit" | "system-ui"
+            ) {
+                continue;
+            }
+            if family_token_re.is_match(&cleaned) {
+                families.insert(cleaned);
+            }
+        }
+    }
+    let mut styles = font_style_re
+        .captures_iter(&css_blob)
+        .filter_map(|cap| cap.get(1).map(|m| m.as_str().trim().to_string()))
+        .collect::<HashSet<_>>();
+    let mut weights = font_weight_re
+        .captures_iter(&css_blob)
+        .filter_map(|cap| cap.get(1).map(|m| m.as_str().trim().to_string()))
+        .collect::<HashSet<_>>();
+
+    if !families.is_empty() || !styles.is_empty() || !weights.is_empty() {
+        let mut family_list = families.drain().collect::<Vec<_>>();
+        family_list.sort();
+        let mut style_list = styles.drain().collect::<Vec<_>>();
+        style_list.sort();
+        let mut weight_list = weights.drain().collect::<Vec<_>>();
+        weight_list.sort();
+
+        if family_list.len() > 10 {
+            family_list.truncate(10);
+        }
+        if style_list.len() > 8 {
+            style_list.truncate(8);
+        }
+        if weight_list.len() > 8 {
+            weight_list.truncate(8);
+        }
+
+        findings.push(Finding {
+            tech_id: "font-family-style-details".to_string(),
+            category: "fonts".to_string(),
+            severity: "info".to_string(),
+            title: "Font family/style details".to_string(),
+            description: format!(
+                "Families: {} | Styles: {} | Weights: {}",
+                if family_list.is_empty() {
+                    "-".to_string()
+                } else {
+                    family_list.join(", ")
+                },
+                if style_list.is_empty() {
+                    "-".to_string()
+                } else {
+                    style_list.join(", ")
+                },
+                if weight_list.is_empty() {
+                    "-".to_string()
+                } else {
+                    weight_list.join(", ")
+                }
+            ),
+            confidence: "medium".to_string(),
+            evidence: evidence
+                .iter()
+                .filter(|e| e.kind == "stylesheet_body" || e.kind == "inline_style")
+                .take(4)
+                .cloned()
+                .collect(),
+        });
+    }
+
+    let prefetch_hits: Vec<Evidence> = evidence
+        .iter()
+        .filter(|e| e.kind == "dns_prefetch" || e.kind == "preconnect" || e.kind == "prefetch")
+        .cloned()
+        .collect();
+    if !prefetch_hits.is_empty() {
+        findings.push(Finding {
+            tech_id: "prefetch-hints".to_string(),
+            category: "prefetching".to_string(),
+            severity: "info".to_string(),
+            title: "DNS prefetch/preconnect hints detected".to_string(),
+            description: "The page declares DNS prefetch, preconnect, or prefetch hints to external origins. Verify whether these early connections are necessary before consent.".to_string(),
+            confidence: "medium".to_string(),
+            evidence: prefetch_hits,
+        });
+    }
+
     let wp_hits: Vec<Evidence> = evidence
         .iter()
         .filter(|e| {
@@ -258,6 +448,43 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             description: "The page shows indicators of WordPress or WP assets.".to_string(),
             confidence: "medium".to_string(),
             evidence: wp_hits,
+        });
+    }
+
+    let wp_theme_re = Regex::new(r"/wp-content/themes/([^/]+)/").expect("valid wp theme regex");
+    let wp_plugin_re = Regex::new(r"/wp-content/plugins/([^/]+)/").expect("valid wp plugin regex");
+    let mut themes = HashSet::new();
+    let mut plugins = HashSet::new();
+    for ev in evidence {
+        if let Some(c) = wp_theme_re.captures(&ev.url).and_then(|cap| cap.get(1)) {
+            themes.insert(c.as_str().to_string());
+        }
+        if let Some(c) = wp_plugin_re.captures(&ev.url).and_then(|cap| cap.get(1)) {
+            plugins.insert(c.as_str().to_string());
+        }
+    }
+    if !themes.is_empty() || !plugins.is_empty() {
+        let mut theme_list = themes.into_iter().collect::<Vec<_>>();
+        let mut plugin_list = plugins.into_iter().collect::<Vec<_>>();
+        theme_list.sort();
+        plugin_list.sort();
+        findings.push(Finding {
+            tech_id: "wordpress-theme-plugin-details".to_string(),
+            category: "cms".to_string(),
+            severity: "info".to_string(),
+            title: "WordPress theme/plugin paths detected".to_string(),
+            description: format!(
+                "Themes: {} | Plugins: {}",
+                if theme_list.is_empty() { "-".to_string() } else { theme_list.join(", ") },
+                if plugin_list.is_empty() { "-".to_string() } else { plugin_list.join(", ") }
+            ),
+            confidence: "medium".to_string(),
+            evidence: evidence
+                .iter()
+                .filter(|e| e.url.contains("/wp-content/themes/") || e.url.contains("/wp-content/plugins/"))
+                .take(8)
+                .cloned()
+                .collect(),
         });
     }
 
@@ -498,5 +725,63 @@ mod tests {
         assert!(findings
             .iter()
             .any(|f| f.tech_id == "possible-pre-consent-tracking"));
+    }
+
+    #[test]
+    fn extracts_analytics_configuration_details() {
+        let evidence = vec![ev(
+            "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
+            "script",
+            Some("gtag('config', 'G-TEST123'); gtag('config','UA-1-2'); var anonymize_ip=true;"),
+        )];
+        let findings = detect_findings("https://example.com", &evidence);
+        let details = findings
+            .iter()
+            .find(|f| f.tech_id == "analytics-config-details")
+            .expect("analytics details finding should exist");
+        assert!(details.description.contains("GA IDs:"));
+        assert!(details.description.contains("anonymize_ip: detected"));
+    }
+
+    #[test]
+    fn detects_prefetch_hints_and_wp_assets() {
+        let evidence = vec![
+            ev("https://fonts.googleapis.com", "dns_prefetch", None),
+            ev(
+                "https://example.com/wp-content/themes/mytheme/style.css",
+                "stylesheet",
+                None,
+            ),
+            ev(
+                "https://example.com/wp-content/plugins/cache-plugin/main.js",
+                "script",
+                None,
+            ),
+        ];
+        let findings = detect_findings("https://example.com", &evidence);
+        assert!(findings.iter().any(|f| f.tech_id == "prefetch-hints"));
+        let wp = findings
+            .iter()
+            .find(|f| f.tech_id == "wordpress-theme-plugin-details")
+            .expect("wp theme/plugin details finding should exist");
+        assert!(wp.description.contains("mytheme"));
+        assert!(wp.description.contains("cache-plugin"));
+    }
+
+    #[test]
+    fn extracts_font_family_style_details() {
+        let evidence = vec![ev(
+            "inline:style:0",
+            "inline_style",
+            Some("body { font-family: 'Inter'; font-style: italic; font-weight: 400; }"),
+        )];
+        let findings = detect_findings("https://example.com", &evidence);
+        let font_details = findings
+            .iter()
+            .find(|f| f.tech_id == "font-family-style-details")
+            .expect("font family/style details finding should exist");
+        assert!(font_details.description.contains("Inter"));
+        assert!(font_details.description.contains("italic"));
+        assert!(font_details.description.contains("400"));
     }
 }

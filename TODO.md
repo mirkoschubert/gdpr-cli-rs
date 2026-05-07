@@ -7,7 +7,7 @@
 - [x] Optional dynamic request collection via Playwright bridge
 - [x] Native Rust Playwright integration (replace Node bridge)
 - [x] Merge static + dynamic evidence with confidence scoring
-- [ ] Main parity: task-based sections (`general`, `ssl`, `fonts`, `prefetching`, `analytics`)
+- [x] Main parity: task-based sections (`general`, `ssl`, `fonts`, `prefetching`, `analytics`)
 - [x] Main parity: selective scan flags (`--fonts`, `--ssl`, `--prefetching`, `--analytics`)
 
 ## Detection Coverage
@@ -17,8 +17,8 @@
 - [x] Cookie/CMP behavior analysis (before consent vs after consent)
 - [x] Fingerprinting signal detection (canvas/webgl/audio APIs)
 - [x] CDN and third-party classification rules from external JSON catalog
-- [ ] Main parity: detailed Google Analytics/GTM/Matomo feature extraction (IDs, anonymize_ip, force_ssl)
-- [ ] Main parity: WordPress theme/plugin extraction from asset paths
+- [x] Main parity: detailed Google Analytics/GTM/Matomo feature extraction (IDs, anonymize_ip, force_ssl)
+- [x] Main parity: WordPress theme/plugin extraction from asset paths
 
 ## CLI / UX
 - [x] Human and JSON output modes
@@ -26,7 +26,7 @@
 - [x] `--input-file` mode for local fixture scans
 - [x] Structured severity levels (info/warn/high)
 - [x] Optional report export (`--out report.json`)
-- [ ] Main parity: tabular human output for font families/styles and DNS prefetch explanations
+- [x] Main parity: tabular human output for font families/styles and DNS prefetch explanations
 - [x] Main parity: full SSL certificate detail output (issuer, validity, fingerprints)
 - [x] Main parity: global UI modes (`--verbose`, `--mute`) matching legacy behavior
 

@@ -182,6 +182,24 @@ impl HumanReportRenderer {
             }
         }
     }
+
+    fn print_task_section(title: &str, findings: &[&Finding]) {
+        println!("{}", title.green().bold());
+        println!();
+        if findings.is_empty() {
+            println!("  No specific signals detected.");
+            println!();
+            return;
+        }
+        for finding in findings {
+            println!(
+                "  - {} [{} | confidence:{}]",
+                finding.title, finding.severity, finding.confidence
+            );
+            println!("    {}", finding.description);
+        }
+        println!();
+    }
 }
 
 impl ReportRenderer for HumanReportRenderer {
@@ -202,6 +220,32 @@ impl ReportRenderer for HumanReportRenderer {
             println!();
             Self::print_general_section(view.scan_url, view.summary);
             Self::print_ssl_section(view.summary);
+
+            let analytics_findings = view
+                .findings
+                .iter()
+                .filter(|f| {
+                    f.category == "analytics"
+                        || f.category == "tracking"
+                        || f.tech_id.contains("analytics")
+                        || f.tech_id.contains("tag-manager")
+                        || f.tech_id.contains("matomo")
+                })
+                .collect::<Vec<_>>();
+            let font_findings = view
+                .findings
+                .iter()
+                .filter(|f| f.category == "fonts")
+                .collect::<Vec<_>>();
+            let prefetch_findings = view
+                .findings
+                .iter()
+                .filter(|f| f.category == "prefetching" || f.tech_id.contains("prefetch"))
+                .collect::<Vec<_>>();
+
+            Self::print_task_section("ANALYTICS", &analytics_findings);
+            Self::print_task_section("FONTS", &font_findings);
+            Self::print_task_section("PREFETCHING", &prefetch_findings);
         }
 
         if view.findings.is_empty() {
@@ -218,6 +262,13 @@ impl ReportRenderer for HumanReportRenderer {
         }
 
         for (category, items) in grouped {
+            if category == "analytics"
+                || category == "prefetching"
+                || category == "fonts"
+                || category == "tracking"
+            {
+                continue;
+            }
             if !view.mute {
                 println!("{} ({})", category.to_uppercase().green().bold(), items.len());
                 println!();
