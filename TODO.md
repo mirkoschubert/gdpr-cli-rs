@@ -34,7 +34,7 @@
 ## Performance / Reliability
 - [x] Request timeouts and retry strategy tuning
 - [x] Configurable limits for downloaded asset bodies
-- [ ] Local cache for previously seen assets
+- [x] Local cache for previously seen assets
 - [x] Parallel fetch pipeline for static assets
 
 ## Project Workflow

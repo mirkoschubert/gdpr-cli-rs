@@ -2,6 +2,8 @@ use anyhow::{Context, Result};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::time::timeout;
 use url::Url;
@@ -123,6 +125,7 @@ struct ScanRuntimeConfig {
     max_asset_fetches: usize,
     max_body_chars: usize,
     max_retries: usize,
+    cache_dir: String,
 }
 
 impl Default for ScanRuntimeConfig {
@@ -132,6 +135,7 @@ impl Default for ScanRuntimeConfig {
             max_asset_fetches: 25,
             max_body_chars: 20_000,
             max_retries: 1,
+            cache_dir: ".gdpr-cache".to_string(),
         }
     }
 }
@@ -163,8 +167,44 @@ impl ScanRuntimeConfig {
         }) {
             cfg.max_retries = v;
         }
+        if let Ok(v) = env::var("GDPR_CLI_CACHE_DIR") {
+            if !v.trim().is_empty() {
+                cfg.cache_dir = v;
+            }
+        }
         cfg
     }
+}
+
+fn cache_file_for_url(cache_dir: &Path, asset_url: &str) -> PathBuf {
+    let mut key = asset_url
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    if key.len() > 180 {
+        key.truncate(180);
+    }
+    key.push_str(&format!("_{}.cache", asset_url.len()));
+    cache_dir.join(key)
+}
+
+fn read_from_cache(cache_dir: &Path, asset_url: &str) -> Option<String> {
+    let path = cache_file_for_url(cache_dir, asset_url);
+    fs::read_to_string(path).ok()
+}
+
+fn write_to_cache(cache_dir: &Path, asset_url: &str, body: &str) {
+    if fs::create_dir_all(cache_dir).is_err() {
+        return;
+    }
+    let path = cache_file_for_url(cache_dir, asset_url);
+    let _ = fs::write(path, body);
 }
 
 async fn fetch_asset_body_with_retry(
@@ -172,7 +212,12 @@ async fn fetch_asset_body_with_retry(
     asset_url: String,
     timeout_ms: u64,
     max_retries: usize,
+    cache_dir: PathBuf,
 ) -> Option<String> {
+    if let Some(cached) = read_from_cache(&cache_dir, &asset_url) {
+        return Some(cached);
+    }
+
     for _attempt in 0..=max_retries {
         let send_result = timeout(Duration::from_millis(timeout_ms), client.get(&asset_url).send()).await;
         let response = match send_result {
@@ -182,7 +227,10 @@ async fn fetch_asset_body_with_retry(
 
         let body_result = timeout(Duration::from_millis(timeout_ms), response.text()).await;
         match body_result {
-            Ok(Ok(body)) => return Some(body),
+            Ok(Ok(body)) => {
+                write_to_cache(&cache_dir, &asset_url, &body);
+                return Some(body);
+            }
             _ => continue,
         }
     }
@@ -191,6 +239,7 @@ async fn fetch_asset_body_with_retry(
 
 pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
     let runtime_cfg = ScanRuntimeConfig::from_env();
+    let cache_dir = PathBuf::from(runtime_cfg.cache_dir.clone());
     let target = normalize_url(input_url)?;
     let client = Client::builder().build()?;
     let html_response = timeout(
@@ -218,8 +267,16 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
         let client = client.clone();
         let timeout_ms = runtime_cfg.request_timeout_ms;
         let retries = runtime_cfg.max_retries;
+        let cache_dir = cache_dir.clone();
         handles.push(tokio::spawn(async move {
-            let body = fetch_asset_body_with_retry(client, asset_url.clone(), timeout_ms, retries).await;
+            let body = fetch_asset_body_with_retry(
+                client,
+                asset_url.clone(),
+                timeout_ms,
+                retries,
+                cache_dir,
+            )
+            .await;
             (asset_url, asset_kind, body)
         }));
     }
@@ -297,5 +354,14 @@ mod tests {
         assert_eq!(cfg.max_asset_fetches, 25);
         assert_eq!(cfg.max_body_chars, 20_000);
         assert_eq!(cfg.max_retries, 1);
+        assert_eq!(cfg.cache_dir, ".gdpr-cache");
+    }
+
+    #[test]
+    fn cache_file_name_is_stable_and_sanitized() {
+        let dir = Path::new("/tmp/cache");
+        let path = cache_file_for_url(dir, "https://example.com/a.js?x=1");
+        let as_text = path.to_string_lossy();
+        assert!(as_text.contains("https___example_com_a_js_x_1_28.cache"));
     }
 }
