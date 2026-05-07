@@ -1,14 +1,11 @@
 use anyhow::Result;
 use clap::Parser;
 use gdpr_cli_rs::baseline::run_baseline;
-use gdpr_cli_rs::cli::{BaselineSubcommand, Cli, Commands, OutputFormat, RulesSubcommand};
+use gdpr_cli_rs::cli::{BaselineSubcommand, Cli, Commands, OutputFormat};
 use gdpr_cli_rs::detectors::detect_findings;
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
 use gdpr_cli_rs::model::Finding;
 use gdpr_cli_rs::report_human::{HumanReportRenderer, ReportRenderer, ReportView};
-use gdpr_cli_rs::rule_catalog::{
-    bootstrap_rules_cache_if_missing, detect_easyprivacy_runtime_hits, run_rules_update,
-};
 use gdpr_cli_rs::run_detection_on_file;
 use gdpr_cli_rs::static_scan::ScanSummary;
 use gdpr_cli_rs::static_scan::normalize_scan_url;
@@ -391,11 +388,6 @@ async fn main() -> Result<()> {
                 let scan_url = scan.url.as_deref().ok_or_else(|| {
                     anyhow::anyhow!("please provide a URL or use --input-file <path>")
                 })?;
-                if let Err(err) = bootstrap_rules_cache_if_missing().await {
-                    if !scan.mute {
-                        eprintln!("[warn] could not bootstrap rules cache: {err}");
-                    }
-                }
                 let normalized_scan_url = normalize_scan_url(scan_url)?;
                 if let Some(pb) = &progress {
                     pb.set_message("Checking URL and loading static assets...");
@@ -418,9 +410,7 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
-                let mut runtime_rules_findings = detect_easyprivacy_runtime_hits(&evidence);
-                let mut findings = detect_findings(&normalized_scan_url, &evidence);
-                findings.append(&mut runtime_rules_findings);
+                let findings = detect_findings(&normalized_scan_url, &evidence);
                 (
                     findings,
                     Some(summary),
@@ -479,15 +469,6 @@ async fn main() -> Result<()> {
                 });
             }
         }
-        Commands::Rules(rules) => match rules.command {
-            RulesSubcommand::Update(args) => {
-                let written = run_rules_update(&args.sources).await?;
-                let payload = serde_json::json!({
-                    "updated": written.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()
-                });
-                println!("{}", serde_json::to_string_pretty(&payload)?);
-            }
-        },
         Commands::Baseline(baseline) => match baseline.command {
             BaselineSubcommand::Run(args) => {
                 let report = run_baseline(&args.websites, &args.examples).await?;

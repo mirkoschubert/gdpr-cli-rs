@@ -40,12 +40,6 @@ Write machine-readable report file:
 cargo run -- scan https://example.com --output json --out ./report.json
 ```
 
-Update external/local rule snapshots:
-
-```bash
-cargo run -- rules update
-```
-
 Run baseline comparison across known websites:
 
 ```bash
@@ -61,12 +55,6 @@ cargo run -- baseline run --websites ./websites.txt --examples ./website-example
 - `--out <path>`: additionally write findings as JSON report file
 - `--verbose`: show progress spinner and stage updates
 - `--mute`: print compact findings output
-
-`rules update`
-
-- uses local OS-specific config/data dirs under app name `gdpr`
-- bootstraps `rules-sources.toml` on first run
-- stores downloaded snapshots in local `rules-cache`
 
 `baseline run`
 

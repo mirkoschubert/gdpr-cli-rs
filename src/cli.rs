@@ -10,7 +10,6 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     Scan(ScanArgs),
-    Rules(RulesCommand),
     Baseline(BaselineCommand),
 }
 
@@ -41,23 +40,6 @@ pub struct ScanArgs {
     pub out: Option<String>,
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     pub output: OutputFormat,
-}
-
-#[derive(Debug, clap::Args)]
-pub struct RulesCommand {
-    #[command(subcommand)]
-    pub command: RulesSubcommand,
-}
-
-#[derive(Debug, Subcommand)]
-pub enum RulesSubcommand {
-    Update(RulesUpdateArgs),
-}
-
-#[derive(Debug, clap::Args)]
-pub struct RulesUpdateArgs {
-    #[arg(long = "source")]
-    pub sources: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
