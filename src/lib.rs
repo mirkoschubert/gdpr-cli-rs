@@ -2,6 +2,7 @@ pub mod cli;
 pub mod detectors;
 pub mod dynamic_scan;
 pub mod model;
+pub mod report_human;
 pub mod rule_catalog;
 pub mod static_scan;
 

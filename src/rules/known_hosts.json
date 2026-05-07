@@ -4,71 +4,71 @@
     "tech_id": "google-analytics",
     "category": "tracking",
     "severity": "high",
-    "title": "Google Analytics erkannt",
-    "description": "Google Analytics Endpunkte wurden im Seitenverkehr gefunden."
+    "title": "Google Analytics detected",
+    "description": "Google Analytics endpoints were detected in page traffic."
   },
   {
     "host": "googletagmanager.com",
     "tech_id": "google-tag-manager",
     "category": "tracking",
     "severity": "high",
-    "title": "Google Tag Manager erkannt",
-    "description": "Google Tag Manager Endpunkte wurden im Seitenverkehr gefunden."
+    "title": "Google Tag Manager detected",
+    "description": "Google Tag Manager endpoints were detected in page traffic."
   },
   {
     "host": "connect.facebook.net",
     "tech_id": "meta-pixel",
     "category": "tracking",
     "severity": "high",
-    "title": "Meta Pixel/Facebook Connect erkannt",
-    "description": "Facebook/Meta Tracking- oder Connect-Skripte wurden gefunden."
+    "title": "Meta Pixel/Facebook Connect detected",
+    "description": "Facebook/Meta tracking or connect scripts were detected."
   },
   {
     "host": "analytics.tiktok.com",
     "tech_id": "tiktok-pixel",
     "category": "tracking",
     "severity": "high",
-    "title": "TikTok Pixel erkannt",
-    "description": "TikTok Analytics/Pixels wurden im Seitenverkehr gefunden."
+    "title": "TikTok Pixel detected",
+    "description": "TikTok analytics/pixel endpoints were detected in page traffic."
   },
   {
     "host": "px.ads.linkedin.com",
     "tech_id": "linkedin-insight",
     "category": "tracking",
     "severity": "high",
-    "title": "LinkedIn Insight Tag erkannt",
-    "description": "LinkedIn Tracking-Endpunkte wurden gefunden."
+    "title": "LinkedIn Insight Tag detected",
+    "description": "LinkedIn tracking endpoints were detected."
   },
   {
     "host": "static.hotjar.com",
     "tech_id": "hotjar",
     "category": "tracking",
     "severity": "high",
-    "title": "Hotjar erkannt",
-    "description": "Hotjar Skripte/Endpunkte wurden gefunden."
+    "title": "Hotjar detected",
+    "description": "Hotjar scripts/endpoints were detected."
   },
   {
     "host": "cdnjs.cloudflare.com",
     "tech_id": "cloudflare-cdnjs",
     "category": "cdn",
     "severity": "warn",
-    "title": "Cloudflare CDNJS erkannt",
-    "description": "Ressourcen werden ueber das CDNJS-Netzwerk geladen."
+    "title": "Cloudflare CDNJS detected",
+    "description": "Resources are loaded through the CDNJS network."
   },
   {
     "host": "fonts.googleapis.com",
     "tech_id": "google-fonts-css",
     "category": "fonts",
     "severity": "warn",
-    "title": "Google Fonts API erkannt",
-    "description": "Stylesheets werden von Google Fonts geladen."
+    "title": "Google Fonts API detected",
+    "description": "Stylesheets are loaded from Google Fonts."
   },
   {
     "host": "fonts.gstatic.com",
     "tech_id": "google-fonts-assets",
     "category": "fonts",
     "severity": "warn",
-    "title": "Google Fonts Assets erkannt",
-    "description": "Font-Dateien werden von Google Fonts geladen."
+    "title": "Google Fonts assets detected",
+    "description": "Font files are loaded from Google Fonts."
   }
 ]

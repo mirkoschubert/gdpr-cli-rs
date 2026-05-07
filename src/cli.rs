@@ -39,6 +39,4 @@ pub struct ScanArgs {
     pub out: Option<String>,
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     pub output: OutputFormat,
-    #[arg(long, default_value_t = false)]
-    pub dynamic: bool,
 }

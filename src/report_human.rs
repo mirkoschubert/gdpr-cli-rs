@@ -1,0 +1,211 @@
+use colored::Colorize;
+use crate::model::Finding;
+use crate::static_scan::ScanSummary;
+use url::Url;
+
+pub struct ReportView<'a> {
+    pub scan_url: &'a str,
+    pub browser_analysis_used: bool,
+    pub summary: Option<&'a ScanSummary>,
+    pub findings: &'a [Finding],
+    pub mute: bool,
+}
+
+pub trait ReportRenderer {
+    fn render(&self, view: &ReportView<'_>);
+}
+
+pub struct HumanReportRenderer;
+
+impl HumanReportRenderer {
+    fn host_of(input: &str) -> String {
+        Url::parse(input)
+            .ok()
+            .and_then(|u| u.host_str().map(|h| h.to_string()))
+            .unwrap_or_else(|| "-".to_string())
+    }
+
+    fn severity_summary(findings: &[Finding]) -> String {
+        let mut by_severity = std::collections::BTreeMap::<String, usize>::new();
+        for f in findings {
+            *by_severity.entry(f.severity.clone()).or_insert(0) += 1;
+        }
+        by_severity
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    fn print_general_section(scan_url: &str, summary: Option<&ScanSummary>) {
+        println!("{}", "GENERAL INFORMATION".green().bold());
+        println!();
+
+        let mut rows: Vec<(String, String)> = Vec::new();
+        match summary {
+            Some(s) => {
+                rows.push(("Final URL".to_string(), s.final_url.clone()));
+                rows.push(("Input URL".to_string(), scan_url.to_string()));
+                rows.push(("Title".to_string(), s.title.as_deref().unwrap_or("-").to_string()));
+                rows.push((
+                    "Description".to_string(),
+                    s.description.as_deref().unwrap_or("-").to_string(),
+                ));
+                let software = if s.generators.is_empty() {
+                    "Unknown".to_string()
+                } else {
+                    s.generators.join(", ")
+                };
+                rows.push(("Software".to_string(), software));
+            }
+            None => {
+                rows.push(("URL".to_string(), scan_url.to_string()));
+                rows.push(("Title".to_string(), "N/A (input-file mode)".to_string()));
+                rows.push(("Description".to_string(), "N/A (input-file mode)".to_string()));
+                rows.push(("Software".to_string(), "N/A (input-file mode)".to_string()));
+            }
+        }
+
+        for (key, value) in rows {
+            println!("  {:<22} {}", key.yellow(), value);
+        }
+        println!();
+    }
+
+    fn print_ssl_section(summary: Option<&ScanSummary>) {
+        println!("{}", "SSL CERTIFICATE".green().bold());
+        println!();
+
+        let mut rows: Vec<(String, String)> = Vec::new();
+        match summary {
+            Some(s) => {
+                rows.push((
+                    "HTTPS".to_string(),
+                    if s.https_enabled { "Yes" } else { "No" }.to_string(),
+                ));
+                if let Some(ssl) = &s.ssl {
+                    rows.push((
+                        "Common Name".to_string(),
+                        ssl.common_name.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Issuer Country".to_string(),
+                        ssl.issuer_country.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Issuer Organization".to_string(),
+                        ssl.issuer_org.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Issuer CN".to_string(),
+                        ssl.issuer_cn.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Valid From".to_string(),
+                        ssl.valid_from.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Valid To".to_string(),
+                        ssl.valid_to.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Serial Number".to_string(),
+                        ssl.serial_number.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Fingerprint SHA-1".to_string(),
+                        ssl.fingerprint_sha1.as_deref().unwrap_or("-").to_string(),
+                    ));
+                    rows.push((
+                        "Fingerprint SHA-256".to_string(),
+                        ssl.fingerprint_sha256.as_deref().unwrap_or("-").to_string(),
+                    ));
+                }
+            }
+            None => {
+                rows.push(("HTTPS".to_string(), "N/A (input-file mode)".to_string()));
+            }
+        }
+        for (key, value) in rows {
+            println!("  {:<22} {}", key.yellow(), value);
+        }
+        println!();
+    }
+}
+
+impl ReportRenderer for HumanReportRenderer {
+    fn render(&self, view: &ReportView<'_>) {
+        if !view.mute {
+            println!("{}", "SCAN REPORT".green().bold());
+            println!();
+            println!("Target: {}", view.scan_url);
+            println!(
+                "Browser analysis: {}",
+                if view.browser_analysis_used { "on" } else { "off" }
+            );
+            println!("Findings: {}", view.findings.len());
+            let severity_summary = Self::severity_summary(view.findings);
+            if !severity_summary.is_empty() {
+                println!("Severity: {severity_summary}");
+            }
+            println!();
+            Self::print_general_section(view.scan_url, view.summary);
+            Self::print_ssl_section(view.summary);
+        }
+
+        if view.findings.is_empty() {
+            println!("No concrete findings detected.");
+            return;
+        }
+
+        let mut grouped = std::collections::BTreeMap::<String, Vec<&Finding>>::new();
+        for finding in view.findings {
+            grouped
+                .entry(finding.category.clone())
+                .or_default()
+                .push(finding);
+        }
+
+        for (category, items) in grouped {
+            if !view.mute {
+                println!("{} ({})", category.to_uppercase().green().bold(), items.len());
+                println!();
+            }
+            for (idx, finding) in items.iter().enumerate() {
+                if !view.mute {
+                    println!(
+                        "  {}. {} [{} | confidence:{}]",
+                        idx + 1,
+                        finding.title,
+                        finding.severity,
+                        finding.confidence
+                    );
+                    println!("     {}", finding.description);
+                } else {
+                    println!("{} [{}]", finding.title, finding.severity);
+                }
+
+                if finding.evidence.is_empty() {
+                    if !view.mute {
+                        println!("     Evidence: (none)");
+                    }
+                } else {
+                    for ev in finding.evidence.iter().take(5) {
+                        if !view.mute {
+                            println!("     - {} ({})", ev.url, Self::host_of(&ev.url));
+                        } else {
+                            println!("  - {}", ev.url);
+                        }
+                    }
+                    if !view.mute && finding.evidence.len() > 5 {
+                        println!("     - ... {} more", finding.evidence.len() - 5);
+                    }
+                }
+                if !view.mute {
+                    println!();
+                }
+            }
+        }
+    }
+}
+

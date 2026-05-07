@@ -76,7 +76,7 @@ fn scan_input_file_outputs_human_readable_findings() {
         ])
         .assert()
         .success()
-        .stdout(predicates::str::contains("Analytics/Tracking gefunden"));
+        .stdout(predicates::str::contains("Analytics/Tracking detected"));
 }
 
 #[test]

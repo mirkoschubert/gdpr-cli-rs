@@ -117,8 +117,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "analytics".to_string(),
             category: "tracking".to_string(),
             severity: "high".to_string(),
-            title: "Analytics/Tracking gefunden".to_string(),
-            description: "Externe Analytics- oder Tracking-Endpunkte wurden erkannt.".to_string(),
+            title: "Analytics/Tracking detected".to_string(),
+            description: "External analytics or tracking endpoints were detected.".to_string(),
             confidence: "medium".to_string(),
             evidence: analytics_hits,
         });
@@ -151,8 +151,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "cmp-detected".to_string(),
             category: "consent".to_string(),
             severity: "info".to_string(),
-            title: "Consent-Management Hinweise gefunden".to_string(),
-            description: "Es wurden Hinweise auf ein Cookie-/Consent-Management-System erkannt."
+            title: "Consent management signals detected".to_string(),
+            description: "Signals for a cookie/consent management system were detected."
                 .to_string(),
             confidence: "medium".to_string(),
             evidence: if cmp_hits.is_empty() {
@@ -178,8 +178,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "analytics-code-signature".to_string(),
             category: "tracking".to_string(),
             severity: "high".to_string(),
-            title: "Analytics-Code-Signatur gefunden".to_string(),
-            description: "Inline- oder externe Skripte enthalten typische Analytics-Signaturen."
+            title: "Analytics code signature detected".to_string(),
+            description: "Inline or external scripts contain known analytics signatures."
                 .to_string(),
             confidence: "high".to_string(),
             evidence: evidence
@@ -209,9 +209,9 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "fingerprinting-signal".to_string(),
             category: "tracking".to_string(),
             severity: "high".to_string(),
-            title: "Fingerprinting-Signale erkannt".to_string(),
+            title: "Fingerprinting signals detected".to_string(),
             description:
-                "Im JavaScript wurden APIs/Muster erkannt, die auf Browser-Fingerprinting hindeuten koennen."
+                "JavaScript APIs/patterns were detected that can indicate browser fingerprinting."
                     .to_string(),
             confidence: "medium".to_string(),
             evidence: evidence
@@ -233,8 +233,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "webfonts".to_string(),
             category: "fonts".to_string(),
             severity: "warn".to_string(),
-            title: "Externe Webfonts gefunden".to_string(),
-            description: "Mindestens eine externe Font-Quelle wurde erkannt.".to_string(),
+            title: "External web fonts detected".to_string(),
+            description: "At least one external font source was detected.".to_string(),
             confidence: "high".to_string(),
             evidence: fonts_hits,
         });
@@ -254,8 +254,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "wordpress".to_string(),
             category: "cms".to_string(),
             severity: "info".to_string(),
-            title: "WordPress-Indikatoren gefunden".to_string(),
-            description: "Die Seite zeigt Hinweise auf WordPress bzw. WP-Assets.".to_string(),
+            title: "WordPress indicators detected".to_string(),
+            description: "The page shows indicators of WordPress or WP assets.".to_string(),
             confidence: "medium".to_string(),
             evidence: wp_hits,
         });
@@ -281,8 +281,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
                 tech_id: "third-party-requests".to_string(),
                 category: "network".to_string(),
                 severity: "warn".to_string(),
-                title: "Externe Drittanbieter-Aufrufe gefunden".to_string(),
-                description: "Die Seite bindet Ressourcen von externen Hosts ein, die datenschutzrechtlich relevant sein koennen."
+                title: "External third-party requests detected".to_string(),
+                description: "The page loads resources from external hosts that may be privacy-relevant."
                     .to_string(),
                 confidence: "medium".to_string(),
                 evidence: third_party_hits,
@@ -311,8 +311,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
                 tech_id: "tracking-like-hosts".to_string(),
                 category: "tracking".to_string(),
                 severity: "warn".to_string(),
-                title: "Tracking-verdächtige Hostnamen gefunden".to_string(),
-                description: "Externe Hosts mit typischen Tracking-/AdTech-Mustern wurden erkannt."
+                title: "Tracking-like hostnames detected".to_string(),
+                description: "External hosts with common tracking/ad-tech patterns were detected."
                     .to_string(),
                 confidence: "low".to_string(),
                 evidence: tracking_like_hits,
@@ -332,8 +332,8 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "wordpress-tracking".to_string(),
             category: "tracking".to_string(),
             severity: "high".to_string(),
-            title: "WordPress-spezifische Tracking-Hinweise".to_string(),
-            description: "Hinweise auf Jetpack/WordPress-Tracking oder WP-CDN-Komponenten wurden erkannt."
+            title: "WordPress-specific tracking signals".to_string(),
+            description: "Signals for Jetpack/WordPress tracking or WP CDN components were detected."
                 .to_string(),
             confidence: "medium".to_string(),
             evidence: evidence
@@ -351,9 +351,9 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             tech_id: "possible-pre-consent-tracking".to_string(),
             category: "consent".to_string(),
             severity: "high".to_string(),
-            title: "Moegliches Tracking vor Consent".to_string(),
+            title: "Possible tracking before consent".to_string(),
             description:
-                "Tracking- und CMP-Hinweise wurden gleichzeitig erkannt. Bitte pruefen, ob Tracking erst nach Einwilligung startet."
+                "Tracking and CMP signals were detected together. Verify that tracking starts only after consent."
                     .to_string(),
             confidence: "medium".to_string(),
             evidence: evidence.iter().take(4).cloned().collect(),

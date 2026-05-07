@@ -3,7 +3,9 @@
 Rust port of `gdpr-cli` for GDPR-focused website scans with:
 
 - static analysis (HTML/CSS/JS + inline code),
-- optional browser-backed dynamic analysis (`--dynamic`),
+- automatic browser-backed analysis for live URL scans,
+- structured human-readable reports (powered by `comfy-table`),
+- optional progress spinner for verbose runs (powered by `indicatif`),
 - rule-based detection for trackers, fonts, WordPress, CDNs, consent hints, and fingerprinting signals.
 
 ## Build
@@ -26,12 +28,6 @@ JSON output:
 cargo run -- scan https://example.com --output json
 ```
 
-Dynamic browser-backed scan:
-
-```bash
-cargo run -- scan https://example.com --dynamic
-```
-
 Scan local fixture HTML:
 
 ```bash
@@ -50,14 +46,15 @@ cargo run -- scan https://example.com --output json --out ./report.json
 
 - `--input-file <path>`: scan local HTML instead of live URL fetch
 - `--output <human|json>`: choose console output format
-- `--dynamic`: enable dynamic browser-backed evidence collection
 - `--out <path>`: additionally write findings as JSON report file
+- `--verbose`: show progress spinner and stage updates
+- `--mute`: print compact findings output
 
-## Dynamic mode requirements
+## Browser analysis requirements
 
-Dynamic mode uses native Rust Playwright bindings (`playwright-rs`).
+Live URL scans automatically use native Rust Playwright bindings (`playwright-rs`) in addition to static analysis.
 
-On first dynamic run, the tool automatically tries to install missing Chromium browser binaries (install-on-first-run).
+On first browser-backed run, the tool automatically tries to install missing Chromium browser binaries (install-on-first-run).
 
 Example installation:
 
