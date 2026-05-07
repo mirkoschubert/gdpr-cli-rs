@@ -29,7 +29,7 @@
 - [x] Fixture-based integration test for detection pipeline
 - [x] File-based integration test helper
 - [x] CLI integration tests (`scan --output json`, `scan --input-file`)
-- [ ] Dynamic scan smoke test behind opt-in env var
+- [x] Dynamic scan smoke test behind opt-in env var
 
 ## Performance / Reliability
 - [ ] Request timeouts and retry strategy tuning
