@@ -1,13 +1,15 @@
 use anyhow::Result;
 use clap::Parser;
+use colored::Colorize;
 use gdpr_cli_rs::cli::{Cli, Commands, OutputFormat};
 use gdpr_cli_rs::detectors::detect_findings;
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
 use gdpr_cli_rs::model::Finding;
 use gdpr_cli_rs::run_detection_on_file;
-use gdpr_cli_rs::static_scan::run_static_scan;
+use gdpr_cli_rs::static_scan::{run_static_scan, ScanSummary};
 use std::collections::BTreeMap;
 use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
 fn host_of(input: &str) -> String {
@@ -17,13 +19,82 @@ fn host_of(input: &str) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
-fn print_human_report(scan_url: &str, dynamic: bool, findings: &[Finding]) {
+fn now_hms() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let s = secs % 86_400;
+    let h = s / 3600;
+    let m = (s % 3600) / 60;
+    let sec = s % 60;
+    format!("{h:02}:{m:02}:{sec:02}")
+}
+
+fn status(msg: &str) {
+    println!(
+        "{} {}",
+        format!("[{}]", now_hms()).dimmed(),
+        msg.bright_white()
+    );
+}
+
+fn print_general_sections(scan_url: &str, summary: Option<&ScanSummary>) {
+    println!("{}", "GENERAL INFORMATION".green().bold());
+    match summary {
+        Some(s) => {
+            println!("  {:<16} {}", "URL:".yellow(), s.final_url);
+            println!("  {:<16} {}", "Input URL:".yellow(), scan_url);
+            println!(
+                "  {:<16} {}",
+                "Title:".yellow(),
+                s.title.as_deref().unwrap_or("-")
+            );
+            println!(
+                "  {:<16} {}",
+                "Description:".yellow(),
+                s.description.as_deref().unwrap_or("-")
+            );
+            println!(
+                "  {:<16} {}",
+                "Software:".yellow(),
+                if s.generators.is_empty() {
+                    "Unknown".to_string()
+                } else {
+                    s.generators.join(", ")
+                }
+            );
+        }
+        None => {
+            println!("  {:<16} {}", "URL:".yellow(), scan_url);
+            println!("  {:<16} {}", "Title:".yellow(), "N/A (input-file mode)");
+            println!("  {:<16} {}", "Description:".yellow(), "N/A (input-file mode)");
+            println!("  {:<16} {}", "Software:".yellow(), "N/A (input-file mode)");
+        }
+    }
+    println!();
+
+    println!("{}", "SSL CERTIFICATE".green().bold());
+    match summary {
+        Some(s) => {
+            println!(
+                "  {:<16} {}",
+                "HTTPS:".yellow(),
+                if s.https_enabled { "Yes" } else { "No" }
+            );
+        }
+        None => println!("  {:<16} {}", "HTTPS:".yellow(), "N/A (input-file mode)"),
+    }
+    println!();
+}
+
+fn print_human_report(scan_url: &str, dynamic: bool, summary: Option<&ScanSummary>, findings: &[Finding]) {
     let mut severity_counts: BTreeMap<String, usize> = BTreeMap::new();
     for f in findings {
         *severity_counts.entry(f.severity.clone()).or_insert(0) += 1;
     }
 
-    println!("SCAN REPORT");
+    println!("{}", "SCAN REPORT".green().bold());
     println!("URL: {scan_url}");
     println!("Dynamic mode: {}", if dynamic { "on" } else { "off" });
     println!("Findings: {}", findings.len());
@@ -36,6 +107,8 @@ fn print_human_report(scan_url: &str, dynamic: bool, findings: &[Finding]) {
         println!("Severity: {parts}");
     }
     println!();
+
+    print_general_sections(scan_url, summary);
 
     if findings.is_empty() {
         println!("Keine konkreten Findings erkannt.");
@@ -51,7 +124,7 @@ fn print_human_report(scan_url: &str, dynamic: bool, findings: &[Finding]) {
     }
 
     for (category, items) in grouped {
-        println!("{} ({})", category.to_uppercase(), items.len());
+        println!("{} ({})", category.to_uppercase().green().bold(), items.len());
         for (idx, finding) in items.iter().enumerate() {
             println!(
                 "  {}. {} [{} | confidence:{}]",
@@ -82,23 +155,41 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Scan(scan) => {
+            let show_progress = scan.output != OutputFormat::Json;
             let base_url = scan
                 .url
                 .clone()
                 .unwrap_or_else(|| "https://example.com".to_string());
 
-            let findings = if let Some(input_file) = scan.input_file.as_deref() {
-                run_detection_on_file(&base_url, input_file)?
+            let (findings, summary, display_url) = if let Some(input_file) = scan.input_file.as_deref() {
+                if show_progress {
+                    status("Using local input file");
+                }
+                (
+                    run_detection_on_file(&base_url, input_file)?,
+                    None,
+                    base_url.clone(),
+                )
             } else {
                 let scan_url = scan.url.as_deref().ok_or_else(|| {
                     anyhow::anyhow!("please provide a URL or use --input-file <path>")
                 })?;
-                let mut evidence = run_static_scan(scan_url).await?;
+                if show_progress {
+                    status("Checking the URL...");
+                }
+                let (mut evidence, summary) = run_static_scan(scan_url).await?;
                 if scan.dynamic {
+                    if show_progress {
+                        status("Running dynamic browser analysis...");
+                    }
                     let mut dynamic_evidence = run_dynamic_scan(scan_url).await?;
                     evidence.append(&mut dynamic_evidence);
                 }
-                detect_findings(scan_url, &evidence)
+                (
+                    detect_findings(scan_url, &evidence),
+                    Some(summary),
+                    scan_url.to_string(),
+                )
             };
 
             if let Some(out_path) = scan.out.as_deref() {
@@ -109,11 +200,7 @@ async fn main() -> Result<()> {
             if scan.output == OutputFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&findings)?);
             } else {
-                let display_url = scan
-                    .url
-                    .as_deref()
-                    .unwrap_or("input-file");
-                print_human_report(display_url, scan.dynamic, &findings);
+                print_human_report(&display_url, scan.dynamic, summary.as_ref(), &findings);
             }
         }
     }

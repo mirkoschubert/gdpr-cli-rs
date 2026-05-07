@@ -9,6 +9,7 @@ use tokio::time::timeout;
 use url::Url;
 
 use crate::model::Evidence;
+use serde::Serialize;
 
 fn normalize_url(input: &str) -> Result<Url> {
     if input.starts_with("http://") || input.starts_with("https://") {
@@ -117,6 +118,15 @@ pub(crate) fn collect_document_evidence(
 pub fn collect_document_evidence_for_test(base_url: &str, html_body: &str) -> Vec<Evidence> {
     let base = normalize_url(base_url).expect("base URL should be valid");
     collect_document_evidence(&base, html_body).0
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ScanSummary {
+    pub final_url: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub generators: Vec<String>,
+    pub https_enabled: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -237,7 +247,7 @@ async fn fetch_asset_body_with_retry(
     None
 }
 
-pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
+pub async fn run_static_scan(input_url: &str) -> Result<(Vec<Evidence>, ScanSummary)> {
     let runtime_cfg = ScanRuntimeConfig::from_env();
     let cache_dir = PathBuf::from(runtime_cfg.cache_dir.clone());
     let target = normalize_url(input_url)?;
@@ -248,6 +258,7 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
     )
     .await
     .context("timed out while loading HTML")??;
+    let final_url = html_response.url().to_string();
     let html_body = timeout(
         Duration::from_millis(runtime_cfg.request_timeout_ms),
         html_response.text(),
@@ -255,6 +266,28 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
     .await
     .context("timed out while reading HTML body")?
     .context("could not read HTML body")?;
+
+    let document = Html::parse_document(&html_body);
+    let title_sel = Selector::parse("title").expect("valid selector");
+    let description_sel = Selector::parse("meta[name='description'][content]").expect("valid selector");
+    let generator_sel = Selector::parse("meta[name='generator'][content]").expect("valid selector");
+
+    let title = document
+        .select(&title_sel)
+        .next()
+        .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string())
+        .filter(|s| !s.is_empty());
+    let description = document
+        .select(&description_sel)
+        .next()
+        .and_then(|el| el.value().attr("content"))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let generators = document
+        .select(&generator_sel)
+        .filter_map(|el| el.value().attr("content").map(|s| s.trim().to_string()))
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
 
     let (mut evidence, external_assets) = collect_document_evidence(&target, &html_body);
 
@@ -294,7 +327,15 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
         }
     }
 
-    Ok(evidence)
+    let summary = ScanSummary {
+        final_url,
+        title,
+        description,
+        generators,
+        https_enabled: target.scheme() == "https",
+    };
+
+    Ok((evidence, summary))
 }
 
 #[cfg(test)]
