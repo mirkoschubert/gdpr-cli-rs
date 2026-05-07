@@ -78,3 +78,28 @@ fn scan_input_file_outputs_human_readable_findings() {
         .success()
         .stdout(predicates::str::contains("Analytics/Tracking gefunden"));
 }
+
+#[test]
+fn scan_writes_json_report_to_out_file() {
+    let input_file = write_fixture_file();
+    let out_file = NamedTempFile::new().expect("out file should be creatable");
+
+    Command::cargo_bin("gdpr-cli-rs")
+        .expect("binary should build")
+        .args([
+            "scan",
+            "https://example.com",
+            "--input-file",
+            input_file.path().to_str().expect("utf8 path"),
+            "--output",
+            "json",
+            "--out",
+            out_file.path().to_str().expect("utf8 path"),
+        ])
+        .assert()
+        .success();
+
+    let written = fs::read_to_string(out_file.path()).expect("output file should be readable");
+    let parsed: Value = serde_json::from_str(&written).expect("output file should contain json");
+    assert!(parsed.is_array(), "report file should contain finding array");
+}

@@ -5,6 +5,7 @@ use gdpr_cli_rs::detectors::detect_findings;
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
 use gdpr_cli_rs::run_detection_on_file;
 use gdpr_cli_rs::static_scan::run_static_scan;
+use std::fs;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -30,6 +31,11 @@ async fn main() -> Result<()> {
                 }
                 detect_findings(scan_url, &evidence)
             };
+
+            if let Some(out_path) = scan.out.as_deref() {
+                let json = serde_json::to_string_pretty(&findings)?;
+                fs::write(out_path, json)?;
+            }
 
             if scan.output == OutputFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&findings)?);

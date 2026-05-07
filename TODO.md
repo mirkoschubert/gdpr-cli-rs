@@ -21,7 +21,7 @@
 - [x] `--dynamic` mode for browser-backed request detection
 - [x] `--input-file` mode for local fixture scans
 - [x] Structured severity levels (info/warn/high)
-- [ ] Optional report export (`--out report.json`)
+- [x] Optional report export (`--out report.json`)
 
 ## Testing
 - [x] Unit tests for detector logic
