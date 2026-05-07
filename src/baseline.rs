@@ -3,9 +3,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 
-use crate::detectors::detect_findings;
-use crate::dynamic_scan::run_dynamic_scan;
-use crate::static_scan::{normalize_scan_url, run_static_scan};
+use crate::pipeline::run_pipeline;
 
 #[derive(Serialize)]
 pub struct BaselineSiteResult {
@@ -65,12 +63,8 @@ pub async fn run_baseline(websites_path: &str, examples_path: &str) -> Result<Ba
     let mut missed_total = 0usize;
 
     for site in &sites {
-        let normalized = normalize_scan_url(site)?;
-        let (mut evidence, _summary) = run_static_scan(&normalized).await?;
-        if let Ok(mut dyn_ev) = run_dynamic_scan(&normalized).await {
-            evidence.append(&mut dyn_ev);
-        }
-        let findings = detect_findings(&normalized, &evidence);
+        let pipeline = run_pipeline(site, None, true).await?;
+        let findings = pipeline.findings;
         let detected = findings
             .iter()
             .map(|f| f.title.to_ascii_lowercase())

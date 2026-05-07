@@ -1,15 +1,12 @@
 use colored::Colorize;
+use crate::checks::types::WordpressPluginRiskMatch;
 use crate::model::Finding;
-use crate::rule_catalog::{wordpress_risk_catalog, WordpressRiskPlugin};
+use crate::report::model::ReportModel;
 use crate::static_scan::ScanSummary;
-use std::collections::{BTreeSet, HashMap};
 use url::Url;
 
 pub struct ReportView<'a> {
-    pub scan_url: &'a str,
-    pub browser_analysis_used: bool,
-    pub summary: Option<&'a ScanSummary>,
-    pub findings: &'a [Finding],
+    pub report: &'a ReportModel,
     pub mute: bool,
 }
 
@@ -202,142 +199,87 @@ impl HumanReportRenderer {
         }
         println!();
     }
-
-    fn parse_pipe_field(description: &str, prefix: &str) -> Vec<String> {
-        description
-            .split('|')
-            .map(str::trim)
-            .find(|p| p.starts_with(prefix))
-            .map(|part| {
-                part.trim_start_matches(prefix)
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && *s != "-")
-                    .map(|s| s.to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default()
-    }
-
-    fn wordpress_detected(findings: &[Finding]) -> bool {
-        findings.iter().any(|f| {
-            f.tech_id == "wordpress"
-                || f.tech_id.starts_with("wordpress-")
-                || f.category == "cms"
-                || f.description.contains("wp-content/plugins/")
-                || f.description.contains("wp-content/themes/")
-        })
-    }
-
-    fn collect_wordpress_plugin_slugs(findings: &[Finding]) -> Vec<String> {
-        let mut slugs = BTreeSet::<String>::new();
-        for finding in findings {
-            if finding.tech_id == "wordpress-theme-plugin-details" {
-                for slug in Self::parse_pipe_field(&finding.description, "Plugins: ") {
-                    slugs.insert(slug);
-                }
-            }
-            if finding.tech_id == "wordpress-risk-map-match" {
-                for slug in Self::parse_pipe_field(&finding.description, "Slugs: ") {
-                    slugs.insert(slug);
-                }
-            }
+    fn print_wordpress_plugin(idx: usize, plugin: &WordpressPluginRiskMatch) {
+        let severity_colored = match plugin.severity.as_str() {
+            "high" => plugin.severity.red().bold().to_string(),
+            "warn" => plugin.severity.yellow().bold().to_string(),
+            _ => plugin.severity.cyan().bold().to_string(),
+        };
+        let name = plugin
+            .name
+            .as_deref()
+            .filter(|v| !v.is_empty())
+            .unwrap_or(&plugin.slug);
+        let status = plugin.gdpr_status.as_deref().unwrap_or("unknown");
+        let category = plugin.category.as_deref().unwrap_or("other");
+        let cookies = plugin.cookies.as_deref().unwrap_or("unknown");
+        let tags = if plugin.risk_tags.is_empty() {
+            "-".to_string()
+        } else {
+            plugin.risk_tags.join(", ")
+        };
+        println!(
+            "  {}. {} ({}) [{} | score:{}]",
+            idx + 1,
+            name.bold(),
+            plugin.slug,
+            severity_colored,
+            plugin.risk_score
+        );
+        println!(
+            "     {} {} | {} {} | {} {} | {} {}",
+            "Status:".yellow(),
+            status,
+            "Category:".yellow(),
+            category,
+            "Cookies:".yellow(),
+            cookies,
+            "Risk tags:".yellow(),
+            tags
+        );
+        let description = plugin
+            .description
+            .as_deref()
+            .filter(|v| !v.is_empty())
+            .unwrap_or("-");
+        for line in Self::wrap_text(description, 98) {
+            println!("     {}", line);
         }
-        slugs.into_iter().collect()
     }
 
-    fn print_wordpress_section(findings: &[Finding]) {
-        if !Self::wordpress_detected(findings) {
+    fn print_wordpress_section(view: &ReportView<'_>) {
+        let wp = &view.report.checks.wordpress;
+        if !wp.wordpress_detected {
             return;
         }
 
         println!("{}", "WORDPRESS".green().bold());
         println!();
 
-        let slugs = Self::collect_wordpress_plugin_slugs(findings);
-        if slugs.is_empty() {
+        if wp.plugin_slugs.is_empty() {
             println!("  WordPress detected, but no plugin slugs could be extracted.");
             println!();
             return;
         }
 
-        let catalog = wordpress_risk_catalog();
-        let by_slug: HashMap<String, WordpressRiskPlugin> = catalog
-            .plugins
-            .into_iter()
-            .map(|p| (p.slug.clone(), p))
-            .collect();
-
-        let mut found = 0usize;
-        for (idx, slug) in slugs.iter().enumerate() {
-            if let Some(plugin) = by_slug.get(slug) {
-                found += 1;
-                let display_name = plugin
-                    .name
-                    .as_deref()
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or(slug);
-                let status = plugin.gdpr_status.as_deref().unwrap_or("unknown");
-                let category = plugin.category.as_deref().unwrap_or("other");
-                let cookies = plugin.cookies.as_deref().unwrap_or("unknown");
-                let tags = if plugin.risk_tags.is_empty() {
-                    "-".to_string()
-                } else {
-                    plugin.risk_tags.join(", ")
-                };
-                let description = plugin
-                    .description
-                    .as_deref()
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or("-");
-                let severity_colored = match plugin.severity.as_str() {
-                    "high" => plugin.severity.red().bold().to_string(),
-                    "warn" => plugin.severity.yellow().bold().to_string(),
-                    _ => plugin.severity.cyan().bold().to_string(),
-                };
-                println!(
-                    "  {}. {} ({}) [{} | score:{}]",
-                    idx + 1,
-                    display_name.bold(),
-                    slug,
-                    severity_colored,
-                    plugin.risk_score
-                );
-                println!(
-                    "     {} {} | {} {} | {} {} | {} {}",
-                    "Status:".yellow(),
-                    status,
-                    "Category:".yellow(),
-                    category,
-                    "Cookies:".yellow(),
-                    cookies,
-                    "Risk tags:".yellow(),
-                    tags
-                );
-                for (line_idx, line) in Self::wrap_text(description, 98).iter().enumerate() {
-                    if line_idx == 0 {
-                        println!("     {}", line);
-                    } else {
-                        println!("     {}", line);
-                    }
-                }
-            } else {
-                println!(
-                    "  {}. {} [{}]",
-                    idx + 1,
-                    slug,
-                    "unmapped".dimmed()
-                );
-                println!("     {}", "No risk-map entry found for this plugin slug.".dimmed());
-            }
+        for (idx, plugin) in wp.matched_plugins.iter().enumerate() {
+            Self::print_wordpress_plugin(idx, plugin);
             println!();
+        }
+
+        let mut offset = wp.matched_plugins.len();
+        for slug in &wp.unmapped_plugin_slugs {
+            println!("  {}. {} [{}]", offset + 1, slug, "unmapped".dimmed());
+            println!("     {}", "No risk-map entry found for this plugin slug.".dimmed());
+            println!();
+            offset += 1;
         }
 
         println!(
             "  {} {}/{}",
             "Matched plugins in risk map:".yellow(),
-            found,
-            slugs.len()
+            wp.matched_plugins.len(),
+            wp.plugin_slugs.len()
         );
         println!();
     }
@@ -345,25 +287,29 @@ impl HumanReportRenderer {
 
 impl ReportRenderer for HumanReportRenderer {
     fn render(&self, view: &ReportView<'_>) {
+        let findings = &view.report.findings;
         if !view.mute {
             println!("{}", "SCAN REPORT".green().bold());
             println!();
-            println!("Target: {}", view.scan_url);
+            println!("Target: {}", view.report.scan.input_url);
             println!(
                 "Browser analysis: {}",
-                if view.browser_analysis_used { "on" } else { "off" }
+                if view.report.scan.browser_analysis_used {
+                    "on"
+                } else {
+                    "off"
+                }
             );
-            println!("Findings: {}", view.findings.len());
-            let severity_summary = Self::severity_summary(view.findings);
+            println!("Findings: {}", findings.len());
+            let severity_summary = Self::severity_summary(findings);
             if !severity_summary.is_empty() {
                 println!("Severity: {severity_summary}");
             }
             println!();
-            Self::print_general_section(view.scan_url, view.summary);
-            Self::print_ssl_section(view.summary);
+            Self::print_general_section(&view.report.scan.input_url, view.report.page.as_ref());
+            Self::print_ssl_section(view.report.page.as_ref());
 
-            let analytics_findings = view
-                .findings
+            let analytics_findings = findings
                 .iter()
                 .filter(|f| {
                     f.category == "analytics"
@@ -373,29 +319,27 @@ impl ReportRenderer for HumanReportRenderer {
                         || f.tech_id.contains("matomo")
                 })
                 .collect::<Vec<_>>();
-            let font_findings = view
-                .findings
+            let font_findings = findings
                 .iter()
                 .filter(|f| f.category == "fonts")
                 .collect::<Vec<_>>();
-            let prefetch_findings = view
-                .findings
+            let prefetch_findings = findings
                 .iter()
                 .filter(|f| f.category == "prefetching" || f.tech_id.contains("prefetch"))
                 .collect::<Vec<_>>();
             Self::print_task_section("ANALYTICS", &analytics_findings);
             Self::print_task_section("FONTS", &font_findings);
             Self::print_task_section("PREFETCHING", &prefetch_findings);
-            Self::print_wordpress_section(view.findings);
+            Self::print_wordpress_section(view);
         }
 
-        if view.findings.is_empty() {
+        if findings.is_empty() {
             println!("No concrete findings detected.");
             return;
         }
 
         let mut grouped = std::collections::BTreeMap::<String, Vec<&Finding>>::new();
-        for finding in view.findings {
+        for finding in findings {
             grouped
                 .entry(finding.category.clone())
                 .or_default()
