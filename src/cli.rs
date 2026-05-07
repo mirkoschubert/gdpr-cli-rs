@@ -21,6 +21,18 @@ pub enum OutputFormat {
 #[derive(Debug, clap::Args)]
 pub struct ScanArgs {
     pub url: Option<String>,
+    #[arg(short = 'v', long, default_value_t = false)]
+    pub verbose: bool,
+    #[arg(short = 'm', long, default_value_t = false)]
+    pub mute: bool,
+    #[arg(short = 'f', long, default_value_t = false)]
+    pub fonts: bool,
+    #[arg(short = 's', long, default_value_t = false)]
+    pub ssl: bool,
+    #[arg(short = 'p', long, default_value_t = false)]
+    pub prefetching: bool,
+    #[arg(short = 'a', long, default_value_t = false)]
+    pub analytics: bool,
     #[arg(long)]
     pub input_file: Option<String>,
     #[arg(long)]

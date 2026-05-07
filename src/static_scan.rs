@@ -1,4 +1,7 @@
 use anyhow::{Context, Result};
+use openssl::hash::MessageDigest;
+use openssl::nid::Nid;
+use openssl::ssl::{SslConnector, SslMethod};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use std::env;
@@ -127,6 +130,20 @@ pub struct ScanSummary {
     pub description: Option<String>,
     pub generators: Vec<String>,
     pub https_enabled: bool,
+    pub ssl: Option<SslSummary>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SslSummary {
+    pub common_name: Option<String>,
+    pub issuer_country: Option<String>,
+    pub issuer_org: Option<String>,
+    pub issuer_cn: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub serial_number: Option<String>,
+    pub fingerprint_sha1: Option<String>,
+    pub fingerprint_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -247,6 +264,45 @@ async fn fetch_asset_body_with_retry(
     None
 }
 
+fn first_entry_by_nid(name: &openssl::x509::X509NameRef, nid: Nid) -> Option<String> {
+    name.entries_by_nid(nid)
+        .next()
+        .and_then(|e| e.data().as_utf8().ok().map(|s| s.to_string()))
+}
+
+fn fetch_ssl_summary_blocking(host: &str, port: u16) -> Option<SslSummary> {
+    let connector = SslConnector::builder(SslMethod::tls()).ok()?.build();
+    let tcp = std::net::TcpStream::connect((host, port)).ok()?;
+    tcp.set_read_timeout(Some(Duration::from_secs(8))).ok()?;
+    tcp.set_write_timeout(Some(Duration::from_secs(8))).ok()?;
+    let ssl = connector.connect(host, tcp).ok()?;
+    let cert = ssl.ssl().peer_certificate()?;
+
+    let subject = cert.subject_name();
+    let issuer = cert.issuer_name();
+    let serial = cert.serial_number().to_bn().ok()?.to_hex_str().ok()?.to_string();
+    let fp_sha1 = cert
+        .digest(MessageDigest::sha1())
+        .ok()
+        .map(|b| b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(":"));
+    let fp_sha256 = cert
+        .digest(MessageDigest::sha256())
+        .ok()
+        .map(|b| b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(":"));
+
+    Some(SslSummary {
+        common_name: first_entry_by_nid(subject, Nid::COMMONNAME),
+        issuer_country: first_entry_by_nid(issuer, Nid::COUNTRYNAME),
+        issuer_org: first_entry_by_nid(issuer, Nid::ORGANIZATIONNAME),
+        issuer_cn: first_entry_by_nid(issuer, Nid::COMMONNAME),
+        valid_from: Some(cert.not_before().to_string()),
+        valid_to: Some(cert.not_after().to_string()),
+        serial_number: Some(serial),
+        fingerprint_sha1: fp_sha1,
+        fingerprint_sha256: fp_sha256,
+    })
+}
+
 pub async fn run_static_scan(input_url: &str) -> Result<(Vec<Evidence>, ScanSummary)> {
     let runtime_cfg = ScanRuntimeConfig::from_env();
     let cache_dir = PathBuf::from(runtime_cfg.cache_dir.clone());
@@ -333,7 +389,19 @@ pub async fn run_static_scan(input_url: &str) -> Result<(Vec<Evidence>, ScanSumm
         description,
         generators,
         https_enabled: target.scheme() == "https",
+        ssl: None,
     };
+    if target.scheme() == "https" {
+        if let Some(host) = target.host_str().map(|h| h.to_string()) {
+            let ssl = tokio::task::spawn_blocking(move || fetch_ssl_summary_blocking(&host, 443))
+                .await
+                .ok()
+                .flatten();
+            let mut with_ssl = summary;
+            with_ssl.ssl = ssl;
+            return Ok((evidence, with_ssl));
+        }
+    }
 
     Ok((evidence, summary))
 }

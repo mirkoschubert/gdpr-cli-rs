@@ -8,7 +8,7 @@
 - [x] Native Rust Playwright integration (replace Node bridge)
 - [x] Merge static + dynamic evidence with confidence scoring
 - [ ] Main parity: task-based sections (`general`, `ssl`, `fonts`, `prefetching`, `analytics`)
-- [ ] Main parity: selective scan flags (`--fonts`, `--ssl`, `--prefetching`, `--analytics`)
+- [x] Main parity: selective scan flags (`--fonts`, `--ssl`, `--prefetching`, `--analytics`)
 
 ## Detection Coverage
 - [x] Analytics host and code-signature detection
@@ -27,8 +27,8 @@
 - [x] Structured severity levels (info/warn/high)
 - [x] Optional report export (`--out report.json`)
 - [ ] Main parity: tabular human output for font families/styles and DNS prefetch explanations
-- [ ] Main parity: full SSL certificate detail output (issuer, validity, fingerprints)
-- [ ] Main parity: global UI modes (`--verbose`, `--mute`) matching legacy behavior
+- [x] Main parity: full SSL certificate detail output (issuer, validity, fingerprints)
+- [x] Main parity: global UI modes (`--verbose`, `--mute`) matching legacy behavior
 
 ## Testing
 - [x] Unit tests for detector logic

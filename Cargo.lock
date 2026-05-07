@@ -828,6 +828,7 @@ dependencies = [
  "assert_cmd",
  "clap",
  "colored",
+ "openssl",
  "playwright-rs",
  "predicates",
  "regex",

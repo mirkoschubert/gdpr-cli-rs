@@ -32,7 +32,10 @@ fn now_hms() -> String {
     format!("{h:02}:{m:02}:{sec:02}")
 }
 
-fn status(msg: &str) {
+fn status(msg: &str, verbose: bool) {
+    if !verbose {
+        return;
+    }
     println!(
         "{} {}",
         format!("[{}]", now_hms()).dimmed(),
@@ -83,38 +86,91 @@ fn print_general_sections(scan_url: &str, summary: Option<&ScanSummary>) {
                 "HTTPS:".yellow(),
                 if s.https_enabled { "Yes" } else { "No" }
             );
+            if let Some(ssl) = &s.ssl {
+                println!(
+                    "  {:<16} {}",
+                    "Common Name:".yellow(),
+                    ssl.common_name.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "Country:".yellow(),
+                    ssl.issuer_country.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "Organization:".yellow(),
+                    ssl.issuer_org.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "Organization CN:".yellow(),
+                    ssl.issuer_cn.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "Valid from:".yellow(),
+                    ssl.valid_from.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "Valid to:".yellow(),
+                    ssl.valid_to.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "Serial Number:".yellow(),
+                    ssl.serial_number.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "FP SHA-1:".yellow(),
+                    ssl.fingerprint_sha1.as_deref().unwrap_or("-")
+                );
+                println!(
+                    "  {:<16} {}",
+                    "FP SHA-256:".yellow(),
+                    ssl.fingerprint_sha256.as_deref().unwrap_or("-")
+                );
+            }
         }
         None => println!("  {:<16} {}", "HTTPS:".yellow(), "N/A (input-file mode)"),
     }
     println!();
 }
 
-fn print_human_report(scan_url: &str, dynamic: bool, summary: Option<&ScanSummary>, findings: &[Finding]) {
+fn print_human_report(scan_url: &str, dynamic: bool, summary: Option<&ScanSummary>, findings: &[Finding], mute: bool) {
     let mut severity_counts: BTreeMap<String, usize> = BTreeMap::new();
     for f in findings {
         *severity_counts.entry(f.severity.clone()).or_insert(0) += 1;
     }
 
-    println!("{}", "SCAN REPORT".green().bold());
-    println!("URL: {scan_url}");
-    println!("Dynamic mode: {}", if dynamic { "on" } else { "off" });
-    println!("Findings: {}", findings.len());
-    if !severity_counts.is_empty() {
-        let parts = severity_counts
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        println!("Severity: {parts}");
-    }
-    println!();
+    if !mute {
+        println!("{}", "SCAN REPORT".green().bold());
+        println!("URL: {scan_url}");
+        println!("Dynamic mode: {}", if dynamic { "on" } else { "off" });
+        println!("Findings: {}", findings.len());
+        if !severity_counts.is_empty() {
+            let parts = severity_counts
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("Severity: {parts}");
+        }
+        println!();
 
-    print_general_sections(scan_url, summary);
+        print_general_sections(scan_url, summary);
+    }
 
     if findings.is_empty() {
-        println!("Keine konkreten Findings erkannt.");
-        if !dynamic {
-            println!("Tipp: Versuche es mit --dynamic fuer JS- und Browser-basierte Erkennung.");
+        if !mute {
+            println!("Keine konkreten Findings erkannt.");
+            if !dynamic {
+                println!("Tipp: Versuche es mit --dynamic fuer JS- und Browser-basierte Erkennung.");
+            }
+        } else {
+            println!("Keine konkreten Findings erkannt.");
         }
         return;
     }
@@ -125,29 +181,63 @@ fn print_human_report(scan_url: &str, dynamic: bool, summary: Option<&ScanSummar
     }
 
     for (category, items) in grouped {
-        println!("{} ({})", category.to_uppercase().green().bold(), items.len());
+        if !mute {
+            println!("{} ({})", category.to_uppercase().green().bold(), items.len());
+        }
         for (idx, finding) in items.iter().enumerate() {
-            println!(
-                "  {}. {} [{} | confidence:{}]",
-                idx + 1,
-                finding.title,
-                finding.severity,
-                finding.confidence
-            );
-            println!("     {}", finding.description);
+            if !mute {
+                println!(
+                    "  {}. {} [{} | confidence:{}]",
+                    idx + 1,
+                    finding.title,
+                    finding.severity,
+                    finding.confidence
+                );
+                println!("     {}", finding.description);
+            } else {
+                println!(
+                    "{} [{}]",
+                    finding.title,
+                    finding.severity
+                );
+            }
             if finding.evidence.is_empty() {
-                println!("     Evidence: (keine)");
+                if !mute {
+                    println!("     Evidence: (keine)");
+                }
             } else {
                 for ev in finding.evidence.iter().take(5) {
-                    println!("     - {} ({})", ev.url, host_of(&ev.url));
+                    if !mute {
+                        println!("     - {} ({})", ev.url, host_of(&ev.url));
+                    } else {
+                        println!("  - {}", ev.url);
+                    }
                 }
-                if finding.evidence.len() > 5 {
+                if !mute && finding.evidence.len() > 5 {
                     println!("     - ... {} weitere", finding.evidence.len() - 5);
                 }
             }
-            println!();
+            if !mute {
+                println!();
+            }
         }
     }
+}
+
+fn filter_findings_for_selected_sections(findings: Vec<Finding>, scan: &gdpr_cli_rs::cli::ScanArgs) -> Vec<Finding> {
+    let selected = scan.fonts || scan.ssl || scan.prefetching || scan.analytics;
+    if !selected {
+        return findings;
+    }
+    findings
+        .into_iter()
+        .filter(|f| {
+            (scan.fonts && f.category == "fonts")
+                || (scan.analytics && (f.category == "tracking" || f.tech_id.contains("analytics") || f.tech_id.contains("tag-manager")))
+                || (scan.prefetching && (f.category == "network" || f.tech_id.contains("prefetch")))
+                || (scan.ssl && f.category == "ssl")
+        })
+        .collect()
 }
 
 #[tokio::main]
@@ -163,6 +253,9 @@ async fn main() -> Result<()> {
     match cli.command {
         Commands::Scan(scan) => {
             let show_progress = scan.output != OutputFormat::Json;
+            if scan.verbose && scan.mute {
+                anyhow::bail!("choose either --verbose or --mute, not both");
+            }
             let base_url = scan
                 .url
                 .clone()
@@ -170,7 +263,7 @@ async fn main() -> Result<()> {
 
             let (findings, summary, display_url) = if let Some(input_file) = scan.input_file.as_deref() {
                 if show_progress {
-                    status("Using local input file");
+                    status("Using local input file", scan.verbose);
                 }
                 (
                     run_detection_on_file(&base_url, input_file)?,
@@ -182,13 +275,13 @@ async fn main() -> Result<()> {
                     anyhow::anyhow!("please provide a URL or use --input-file <path>")
                 })?;
                 if show_progress {
-                    status("Checking the URL...");
-                    status("Loading HTML and static assets...");
+                    status("Checking the URL...", scan.verbose);
+                    status("Loading HTML and static assets...", scan.verbose);
                 }
                 let (mut evidence, summary) = run_static_scan(scan_url).await?;
                 if scan.dynamic {
                     if show_progress {
-                        status("Running dynamic browser analysis...");
+                        status("Running dynamic browser analysis...", scan.verbose);
                     }
                     let mut dynamic_evidence = run_dynamic_scan(scan_url).await?;
                     evidence.append(&mut dynamic_evidence);
@@ -199,6 +292,7 @@ async fn main() -> Result<()> {
                     scan_url.to_string(),
                 )
             };
+            let findings = filter_findings_for_selected_sections(findings, &scan);
 
             if let Some(out_path) = scan.out.as_deref() {
                 let json = serde_json::to_string_pretty(&findings)?;
@@ -208,7 +302,7 @@ async fn main() -> Result<()> {
             if scan.output == OutputFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&findings)?);
             } else {
-                print_human_report(&display_url, scan.dynamic, summary.as_ref(), &findings);
+                print_human_report(&display_url, scan.dynamic, summary.as_ref(), &findings, scan.mute);
             }
         }
     }
