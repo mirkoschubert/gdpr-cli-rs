@@ -34,7 +34,7 @@ async fn main() -> Result<()> {
     match cli.command {
         Commands::Scan(scan) => {
             let show_progress = scan.output != OutputFormat::Json;
-            let progress = if show_progress && scan.verbose && !scan.mute {
+            let progress = if show_progress && !scan.mute {
                 let pb = ProgressBar::new_spinner();
                 let style = ProgressStyle::with_template("{spinner} {msg}")?;
                 pb.set_style(style);

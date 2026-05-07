@@ -18,6 +18,9 @@ pub trait ReportRenderer {
 pub struct HumanReportRenderer;
 
 impl HumanReportRenderer {
+    const KEY_WIDTH: usize = 22;
+    const VALUE_WRAP: usize = 96;
+
     fn host_of(input: &str) -> String {
         Url::parse(input)
             .ok()
@@ -66,9 +69,7 @@ impl HumanReportRenderer {
             }
         }
 
-        for (key, value) in rows {
-            println!("  {:<22} {}", key.yellow(), value);
-        }
+        Self::print_key_value_rows(&rows);
         println!();
     }
 
@@ -126,10 +127,60 @@ impl HumanReportRenderer {
                 rows.push(("HTTPS".to_string(), "N/A (input-file mode)".to_string()));
             }
         }
-        for (key, value) in rows {
-            println!("  {:<22} {}", key.yellow(), value);
-        }
+        Self::print_key_value_rows(&rows);
         println!();
+    }
+
+    fn wrap_text(input: &str, width: usize) -> Vec<String> {
+        if width == 0 {
+            return vec![input.to_string()];
+        }
+        let mut lines: Vec<String> = Vec::new();
+        let mut current = String::new();
+
+        for word in input.split_whitespace() {
+            if current.is_empty() {
+                if word.len() > width {
+                    lines.push(word.to_string());
+                } else {
+                    current.push_str(word);
+                }
+                continue;
+            }
+
+            if current.len() + 1 + word.len() <= width {
+                current.push(' ');
+                current.push_str(word);
+            } else {
+                lines.push(current);
+                if word.len() > width {
+                    lines.push(word.to_string());
+                    current = String::new();
+                } else {
+                    current = word.to_string();
+                }
+            }
+        }
+
+        if !current.is_empty() {
+            lines.push(current);
+        }
+        if lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines
+    }
+
+    fn print_key_value_rows(rows: &[(String, String)]) {
+        for (key, value) in rows {
+            let wrapped = Self::wrap_text(value, Self::VALUE_WRAP);
+            if let Some(first) = wrapped.first() {
+                println!("  {:<width$} {}", key.yellow(), first, width = Self::KEY_WIDTH);
+                for line in wrapped.iter().skip(1) {
+                    println!("  {:<width$} {}", "", line, width = Self::KEY_WIDTH);
+                }
+            }
+        }
     }
 }
 
