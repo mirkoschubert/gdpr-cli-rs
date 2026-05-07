@@ -1,6 +1,8 @@
 use colored::Colorize;
 use crate::model::Finding;
+use crate::rule_catalog::{wordpress_risk_catalog, WordpressRiskPlugin};
 use crate::static_scan::ScanSummary;
+use std::collections::{BTreeSet, HashMap};
 use url::Url;
 
 pub struct ReportView<'a> {
@@ -200,6 +202,117 @@ impl HumanReportRenderer {
         }
         println!();
     }
+
+    fn parse_pipe_field(description: &str, prefix: &str) -> Vec<String> {
+        description
+            .split('|')
+            .map(str::trim)
+            .find(|p| p.starts_with(prefix))
+            .map(|part| {
+                part.trim_start_matches(prefix)
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && *s != "-")
+                    .map(|s| s.to_string())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }
+
+    fn wordpress_detected(findings: &[Finding]) -> bool {
+        findings.iter().any(|f| {
+            f.tech_id == "wordpress"
+                || f.tech_id.starts_with("wordpress-")
+                || f.category == "cms"
+                || f.description.contains("wp-content/plugins/")
+                || f.description.contains("wp-content/themes/")
+        })
+    }
+
+    fn collect_wordpress_plugin_slugs(findings: &[Finding]) -> Vec<String> {
+        let mut slugs = BTreeSet::<String>::new();
+        for finding in findings {
+            if finding.tech_id == "wordpress-theme-plugin-details" {
+                for slug in Self::parse_pipe_field(&finding.description, "Plugins: ") {
+                    slugs.insert(slug);
+                }
+            }
+            if finding.tech_id == "wordpress-risk-map-match" {
+                for slug in Self::parse_pipe_field(&finding.description, "Slugs: ") {
+                    slugs.insert(slug);
+                }
+            }
+        }
+        slugs.into_iter().collect()
+    }
+
+    fn print_wordpress_section(findings: &[Finding]) {
+        if !Self::wordpress_detected(findings) {
+            return;
+        }
+
+        println!("{}", "WORDPRESS".green().bold());
+        println!();
+
+        let slugs = Self::collect_wordpress_plugin_slugs(findings);
+        if slugs.is_empty() {
+            println!("  WordPress detected, but no plugin slugs could be extracted.");
+            println!();
+            return;
+        }
+
+        let catalog = wordpress_risk_catalog();
+        let by_slug: HashMap<String, WordpressRiskPlugin> = catalog
+            .plugins
+            .into_iter()
+            .map(|p| (p.slug.clone(), p))
+            .collect();
+
+        let mut found = 0usize;
+        for (idx, slug) in slugs.iter().enumerate() {
+            if let Some(plugin) = by_slug.get(slug) {
+                found += 1;
+                let display_name = plugin
+                    .name
+                    .as_deref()
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or(slug);
+                let status = plugin.gdpr_status.as_deref().unwrap_or("unknown");
+                let category = plugin.category.as_deref().unwrap_or("other");
+                let cookies = plugin.cookies.as_deref().unwrap_or("unknown");
+                let tags = if plugin.risk_tags.is_empty() {
+                    "-".to_string()
+                } else {
+                    plugin.risk_tags.join(", ")
+                };
+                let description = plugin
+                    .description
+                    .as_deref()
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or("-");
+                println!(
+                    "  {}. {} ({}) [{} | score:{}]",
+                    idx + 1,
+                    display_name,
+                    slug,
+                    plugin.severity,
+                    plugin.risk_score
+                );
+                println!(
+                    "     Status: {} | Category: {} | Cookies: {} | Risk tags: {}",
+                    status, category, cookies, tags
+                );
+                println!("     {}", description);
+            } else {
+                println!("  {}. {} [{}]", idx + 1, slug, "unmapped");
+                println!("     No risk-map entry found for this plugin slug.");
+            }
+            println!();
+        }
+
+        println!("  Matched plugins in risk map: {}/{}", found, slugs.len());
+        println!();
+    }
 }
 
 impl ReportRenderer for HumanReportRenderer {
@@ -242,16 +355,10 @@ impl ReportRenderer for HumanReportRenderer {
                 .iter()
                 .filter(|f| f.category == "prefetching" || f.tech_id.contains("prefetch"))
                 .collect::<Vec<_>>();
-            let wordpress_findings = view
-                .findings
-                .iter()
-                .filter(|f| f.category == "cms" || f.tech_id.contains("wordpress"))
-                .collect::<Vec<_>>();
-
             Self::print_task_section("ANALYTICS", &analytics_findings);
             Self::print_task_section("FONTS", &font_findings);
             Self::print_task_section("PREFETCHING", &prefetch_findings);
-            Self::print_task_section("WORDPRESS", &wordpress_findings);
+            Self::print_wordpress_section(view.findings);
         }
 
         if view.findings.is_empty() {
