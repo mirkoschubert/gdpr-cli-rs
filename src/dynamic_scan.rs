@@ -61,11 +61,15 @@ pub async fn run_dynamic_scan(url: &str) -> Result<Vec<Evidence>> {
         Err(first_err) => {
             // Install-on-first-run fallback: if browsers are missing or outdated,
             // install Chromium once and retry launch.
+            eprintln!(
+                "[dynamic] Chromium launch failed, starting one-time browser install..."
+            );
             install_browsers(Some(&["chromium"])).await.map_err(|install_err| {
                 anyhow::anyhow!(
                     "failed to launch chromium ({first_err}); automatic browser install also failed ({install_err})"
                 )
             })?;
+            eprintln!("[dynamic] Browser install finished, retrying launch...");
             playwright.chromium().launch().await.map_err(|retry_err| {
                 anyhow::anyhow!(
                     "failed to launch chromium after automatic install attempt: {retry_err}"

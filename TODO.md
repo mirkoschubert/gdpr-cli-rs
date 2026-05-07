@@ -7,6 +7,8 @@
 - [x] Optional dynamic request collection via Playwright bridge
 - [x] Native Rust Playwright integration (replace Node bridge)
 - [x] Merge static + dynamic evidence with confidence scoring
+- [ ] Main parity: task-based sections (`general`, `ssl`, `fonts`, `prefetching`, `analytics`)
+- [ ] Main parity: selective scan flags (`--fonts`, `--ssl`, `--prefetching`, `--analytics`)
 
 ## Detection Coverage
 - [x] Analytics host and code-signature detection
@@ -15,6 +17,8 @@
 - [x] Cookie/CMP behavior analysis (before consent vs after consent)
 - [x] Fingerprinting signal detection (canvas/webgl/audio APIs)
 - [x] CDN and third-party classification rules from external JSON catalog
+- [ ] Main parity: detailed Google Analytics/GTM/Matomo feature extraction (IDs, anonymize_ip, force_ssl)
+- [ ] Main parity: WordPress theme/plugin extraction from asset paths
 
 ## CLI / UX
 - [x] Human and JSON output modes
@@ -22,6 +26,9 @@
 - [x] `--input-file` mode for local fixture scans
 - [x] Structured severity levels (info/warn/high)
 - [x] Optional report export (`--out report.json`)
+- [ ] Main parity: tabular human output for font families/styles and DNS prefetch explanations
+- [ ] Main parity: full SSL certificate detail output (issuer, validity, fingerprints)
+- [ ] Main parity: global UI modes (`--verbose`, `--mute`) matching legacy behavior
 
 ## Testing
 - [x] Unit tests for detector logic
@@ -30,6 +37,7 @@
 - [x] File-based integration test helper
 - [x] CLI integration tests (`scan --output json`, `scan --input-file`)
 - [x] Dynamic scan smoke test behind opt-in env var
+- [ ] Regression fixtures copied from legacy known sites (master parity baseline)
 
 ## Performance / Reliability
 - [x] Request timeouts and retry strategy tuning

@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::Parser;
+use colored::control;
 use colored::Colorize;
 use gdpr_cli_rs::cli::{Cli, Commands, OutputFormat};
 use gdpr_cli_rs::detectors::detect_findings;
@@ -151,6 +152,12 @@ fn print_human_report(scan_url: &str, dynamic: bool, summary: Option<&ScanSummar
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if std::env::var("NO_COLOR").is_ok() {
+        control::set_override(false);
+    } else {
+        control::set_override(true);
+    }
+
     let cli = Cli::parse();
 
     match cli.command {
@@ -176,6 +183,7 @@ async fn main() -> Result<()> {
                 })?;
                 if show_progress {
                     status("Checking the URL...");
+                    status("Loading HTML and static assets...");
                 }
                 let (mut evidence, summary) = run_static_scan(scan_url).await?;
                 if scan.dynamic {
