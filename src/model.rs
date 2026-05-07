@@ -12,6 +12,7 @@ pub struct Evidence {
 pub struct Finding {
     pub tech_id: String,
     pub category: String,
+    pub severity: String,
     pub title: String,
     pub description: String,
     pub confidence: String,

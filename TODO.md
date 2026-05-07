@@ -20,7 +20,7 @@
 - [x] Human and JSON output modes
 - [x] `--dynamic` mode for browser-backed request detection
 - [x] `--input-file` mode for local fixture scans
-- [ ] Structured severity levels (info/warn/high)
+- [x] Structured severity levels (info/warn/high)
 - [ ] Optional report export (`--out report.json`)
 
 ## Testing

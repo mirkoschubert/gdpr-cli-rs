@@ -52,6 +52,12 @@ fn scan_input_file_outputs_json_findings() {
         .collect();
     assert!(ids.contains(&"analytics"));
     assert!(ids.contains(&"webfonts"));
+
+    let severities: Vec<&str> = arr
+        .iter()
+        .filter_map(|v| v.get("severity").and_then(|s| s.as_str()))
+        .collect();
+    assert!(severities.iter().any(|s| *s == "high" || *s == "warn"));
 }
 
 #[test]

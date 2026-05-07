@@ -35,7 +35,10 @@ async fn main() -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&findings)?);
             } else {
                 for finding in findings {
-                    println!("[{}] {}", finding.category, finding.title);
+                    println!(
+                        "[{}|{}] {}",
+                        finding.category, finding.severity, finding.title
+                    );
                     println!("  {}", finding.description);
                     if let Some(first) = finding.evidence.first() {
                         println!("  Evidence: {}", first.url);
