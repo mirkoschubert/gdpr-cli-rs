@@ -290,27 +290,55 @@ impl HumanReportRenderer {
                     .as_deref()
                     .filter(|v| !v.is_empty())
                     .unwrap_or("-");
+                let severity_colored = match plugin.severity.as_str() {
+                    "high" => plugin.severity.red().bold().to_string(),
+                    "warn" => plugin.severity.yellow().bold().to_string(),
+                    _ => plugin.severity.cyan().bold().to_string(),
+                };
                 println!(
                     "  {}. {} ({}) [{} | score:{}]",
                     idx + 1,
-                    display_name,
+                    display_name.bold(),
                     slug,
-                    plugin.severity,
+                    severity_colored,
                     plugin.risk_score
                 );
                 println!(
-                    "     Status: {} | Category: {} | Cookies: {} | Risk tags: {}",
-                    status, category, cookies, tags
+                    "     {} {} | {} {} | {} {} | {} {}",
+                    "Status:".yellow(),
+                    status,
+                    "Category:".yellow(),
+                    category,
+                    "Cookies:".yellow(),
+                    cookies,
+                    "Risk tags:".yellow(),
+                    tags
                 );
-                println!("     {}", description);
+                for (line_idx, line) in Self::wrap_text(description, 98).iter().enumerate() {
+                    if line_idx == 0 {
+                        println!("     {}", line);
+                    } else {
+                        println!("     {}", line);
+                    }
+                }
             } else {
-                println!("  {}. {} [{}]", idx + 1, slug, "unmapped");
-                println!("     No risk-map entry found for this plugin slug.");
+                println!(
+                    "  {}. {} [{}]",
+                    idx + 1,
+                    slug,
+                    "unmapped".dimmed()
+                );
+                println!("     {}", "No risk-map entry found for this plugin slug.".dimmed());
             }
             println!();
         }
 
-        println!("  Matched plugins in risk map: {}/{}", found, slugs.len());
+        println!(
+            "  {} {}/{}",
+            "Matched plugins in risk map:".yellow(),
+            found,
+            slugs.len()
+        );
         println!();
     }
 }
