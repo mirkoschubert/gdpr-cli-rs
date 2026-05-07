@@ -134,3 +134,24 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
 
     Ok(evidence)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_url_adds_https_when_missing() {
+        let url = normalize_url("example.com").expect("URL should normalize");
+        assert_eq!(url.as_str(), "https://example.com/");
+    }
+
+    #[test]
+    fn resolve_url_handles_relative_and_absolute() {
+        let base = Url::parse("https://example.com/path/").expect("base URL");
+        let rel = resolve_url(&base, "../script.js").expect("relative URL should resolve");
+        let abs = resolve_url(&base, "https://cdn.example.org/lib.js").expect("absolute URL");
+
+        assert_eq!(rel, "https://example.com/script.js");
+        assert_eq!(abs, "https://cdn.example.org/lib.js");
+    }
+}

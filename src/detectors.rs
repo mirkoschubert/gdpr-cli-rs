@@ -164,3 +164,52 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
 
     findings
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ev(url: &str, kind: &str, content: Option<&str>) -> Evidence {
+        Evidence {
+            url: url.to_string(),
+            kind: kind.to_string(),
+            content: content.map(|s| s.to_string()),
+        }
+    }
+
+    #[test]
+    fn finds_analytics_by_host_and_code_signature() {
+        let evidence = vec![
+            ev("https://www.googletagmanager.com/gtag/js?id=UA-1-1", "script", None),
+            ev(
+                "inline:script:0",
+                "inline_script",
+                Some("gtag('config', 'UA-1-1');"),
+            ),
+        ];
+
+        let findings = detect_findings("https://example.com", &evidence);
+        let ids: Vec<&str> = findings.iter().map(|f| f.tech_id.as_str()).collect();
+
+        assert!(ids.contains(&"analytics"));
+        assert!(ids.contains(&"analytics-code-signature"));
+    }
+
+    #[test]
+    fn finds_third_party_hosts_but_not_own_domain() {
+        let evidence = vec![
+            ev("https://example.com/app.js", "script", None),
+            ev("https://cdn.example.com/chunk.js", "script", None),
+            ev("https://fonts.googleapis.com/css?family=Inter", "stylesheet", None),
+        ];
+
+        let findings = detect_findings("https://example.com", &evidence);
+        let third_party = findings
+            .iter()
+            .find(|f| f.tech_id == "third-party-requests")
+            .expect("third-party finding should exist");
+
+        assert_eq!(third_party.evidence.len(), 1);
+        assert!(third_party.evidence[0].url.contains("fonts.googleapis.com"));
+    }
+}
