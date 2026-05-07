@@ -3,6 +3,7 @@ use clap::Parser;
 use gdpr_cli_rs::cli::{Cli, Commands, OutputFormat};
 use gdpr_cli_rs::detectors::detect_findings;
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
+use gdpr_cli_rs::run_detection_on_file;
 use gdpr_cli_rs::static_scan::run_static_scan;
 
 #[tokio::main]
@@ -11,12 +12,24 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Scan(scan) => {
-            let mut evidence = run_static_scan(&scan.url).await?;
-            if scan.dynamic {
-                let mut dynamic_evidence = run_dynamic_scan(&scan.url)?;
-                evidence.append(&mut dynamic_evidence);
-            }
-            let findings = detect_findings(&scan.url, &evidence);
+            let base_url = scan
+                .url
+                .clone()
+                .unwrap_or_else(|| "https://example.com".to_string());
+
+            let findings = if let Some(input_file) = scan.input_file.as_deref() {
+                run_detection_on_file(&base_url, input_file)?
+            } else {
+                let scan_url = scan.url.as_deref().ok_or_else(|| {
+                    anyhow::anyhow!("please provide a URL or use --input-file <path>")
+                })?;
+                let mut evidence = run_static_scan(scan_url).await?;
+                if scan.dynamic {
+                    let mut dynamic_evidence = run_dynamic_scan(scan_url)?;
+                    evidence.append(&mut dynamic_evidence);
+                }
+                detect_findings(scan_url, &evidence)
+            };
 
             if scan.output == OutputFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&findings)?);

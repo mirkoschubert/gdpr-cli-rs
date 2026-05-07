@@ -20,7 +20,9 @@ pub enum OutputFormat {
 
 #[derive(Debug, clap::Args)]
 pub struct ScanArgs {
-    pub url: String,
+    pub url: Option<String>,
+    #[arg(long)]
+    pub input_file: Option<String>,
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     pub output: OutputFormat,
     #[arg(long, default_value_t = false)]
