@@ -8,6 +8,15 @@ Rust port of `gdpr-cli` for GDPR-focused website scans with:
 - optional progress spinner for verbose runs (powered by `indicatif`),
 - rule-based detection for trackers, fonts, WordPress, CDNs, consent hints, and fingerprinting signals.
 
+## Modular check architecture
+
+The scanner now uses a modular `collect -> evaluate -> report` pipeline:
+
+- central pipeline orchestration in `src/pipeline.rs`
+- typed check modules under `src/checks/*` (information, ssl, analytics, fonts, prefetching, wordpress, consent, tracking)
+- shared report model in `src/report/model.rs`
+- human and JSON output both rendered from the same typed model (no renderer-side parsing of free-text descriptions)
+
 ## Build
 
 ```bash
@@ -27,6 +36,14 @@ JSON output:
 ```bash
 cargo run -- scan https://example.com --output json
 ```
+
+The JSON report contains:
+
+- `scan`: input/normalized/final URL metadata
+- `page`: page metadata + SSL summary (if available)
+- `summary`: findings aggregates
+- `checks`: structured module payloads (`information`, `ssl`, `analytics`, `fonts`, `prefetching`, `wordpress`, `consent`, `tracking`)
+- `findings`: normalized finding list
 
 Scan local fixture HTML:
 
