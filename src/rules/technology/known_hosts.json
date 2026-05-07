@@ -1,0 +1,26 @@
+[
+  {
+    "host": "cdnjs.cloudflare.com",
+    "tech_id": "cloudflare-cdnjs",
+    "category": "cdn",
+    "severity": "warn",
+    "title": "Cloudflare CDNJS detected",
+    "description": "Resources are loaded through the CDNJS network."
+  },
+  {
+    "host": "fonts.googleapis.com",
+    "tech_id": "google-fonts-css",
+    "category": "fonts",
+    "severity": "warn",
+    "title": "Google Fonts API detected",
+    "description": "Stylesheets are loaded from Google Fonts."
+  },
+  {
+    "host": "fonts.gstatic.com",
+    "tech_id": "google-fonts-assets",
+    "category": "fonts",
+    "severity": "warn",
+    "title": "Google Fonts assets detected",
+    "description": "Font files are loaded from Google Fonts."
+  }
+]

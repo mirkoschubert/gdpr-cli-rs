@@ -233,10 +233,10 @@ impl ScanRuntimeConfig {
         }) {
             cfg.max_retries = v;
         }
-        if let Ok(v) = env::var("GDPR_CLI_CACHE_DIR") {
-            if !v.trim().is_empty() {
-                cfg.cache_dir = v;
-            }
+        if let Ok(v) = env::var("GDPR_CLI_CACHE_DIR")
+            && !v.trim().is_empty()
+        {
+            cfg.cache_dir = v;
         }
         cfg
     }
@@ -430,16 +430,16 @@ pub async fn run_static_scan(input_url: &str) -> Result<(Vec<Evidence>, ScanSumm
         https_enabled: target.scheme() == "https",
         ssl: None,
     };
-    if target.scheme() == "https" {
-        if let Some(host) = target.host_str().map(|h| h.to_string()) {
-            let ssl = tokio::task::spawn_blocking(move || fetch_ssl_summary_blocking(&host, 443))
-                .await
-                .ok()
-                .flatten();
-            let mut with_ssl = summary;
-            with_ssl.ssl = ssl;
-            return Ok((evidence, with_ssl));
-        }
+    if target.scheme() == "https"
+        && let Some(host) = target.host_str().map(|h| h.to_string())
+    {
+        let ssl = tokio::task::spawn_blocking(move || fetch_ssl_summary_blocking(&host, 443))
+            .await
+            .ok()
+            .flatten();
+        let mut with_ssl = summary;
+        with_ssl.ssl = ssl;
+        return Ok((evidence, with_ssl));
     }
 
     Ok((evidence, summary))

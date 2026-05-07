@@ -1,0 +1,50 @@
+[
+  {
+    "host": "google-analytics.com",
+    "tech_id": "google-analytics",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Google Analytics detected",
+    "description": "Google Analytics endpoints were detected in page traffic."
+  },
+  {
+    "host": "googletagmanager.com",
+    "tech_id": "google-tag-manager",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Google Tag Manager detected",
+    "description": "Google Tag Manager endpoints were detected in page traffic."
+  },
+  {
+    "host": "connect.facebook.net",
+    "tech_id": "meta-pixel",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Meta Pixel/Facebook Connect detected",
+    "description": "Facebook/Meta tracking or connect scripts were detected."
+  },
+  {
+    "host": "analytics.tiktok.com",
+    "tech_id": "tiktok-pixel",
+    "category": "tracking",
+    "severity": "high",
+    "title": "TikTok Pixel detected",
+    "description": "TikTok analytics/pixel endpoints were detected in page traffic."
+  },
+  {
+    "host": "px.ads.linkedin.com",
+    "tech_id": "linkedin-insight",
+    "category": "tracking",
+    "severity": "high",
+    "title": "LinkedIn Insight Tag detected",
+    "description": "LinkedIn tracking endpoints were detected."
+  },
+  {
+    "host": "static.hotjar.com",
+    "tech_id": "hotjar",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Hotjar detected",
+    "description": "Hotjar scripts/endpoints were detected."
+  }
+]

@@ -1,6 +1,6 @@
 use crate::model::{Evidence, Finding};
 use crate::rule_catalog::{
-    evaluate_weighted_rule, known_host_rules, weighted_rules, wordpress_risk_catalog,
+    evaluate_weighted_rule, load_catalog,
 };
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -87,6 +87,7 @@ fn merge_findings(mut findings: Vec<Finding>) -> Vec<Finding> {
 
 pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
     let mut findings = Vec::new();
+    let catalog = load_catalog();
     let base_host = Url::parse(base_url)
         .ok()
         .and_then(|u| u.host_str().map(|h| h.to_string()))
@@ -491,7 +492,7 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
     }
 
     let mut matched_wp_risks = Vec::new();
-    for plugin in &wordpress_risk_catalog().plugins {
+    for plugin in &catalog.wordpress_risk.plugins {
         let slug = format!("/{}/", plugin.slug);
         let matched = evidence.iter().any(|e| {
             e.url.contains("/wp-content/plugins/") && e.url.contains(&slug)
@@ -511,26 +512,26 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         let mut slugs = Vec::new();
         for item in &matched_wp_risks {
             slugs.push(item.slug.clone());
-            if let Some(name) = item.name.as_ref() {
-                if !name.is_empty() {
-                    names.push(name.clone());
-                }
+            if let Some(name) = item.name.as_ref()
+                && !name.is_empty()
+            {
+                names.push(name.clone());
             }
             severities.insert(item.severity.clone());
-            if let Some(status) = item.gdpr_status.as_ref() {
-                if !status.is_empty() {
-                    statuses.insert(status.clone());
-                }
+            if let Some(status) = item.gdpr_status.as_ref()
+                && !status.is_empty()
+            {
+                statuses.insert(status.clone());
             }
-            if let Some(category) = item.category.as_ref() {
-                if !category.is_empty() {
-                    categories.insert(category.clone());
-                }
+            if let Some(category) = item.category.as_ref()
+                && !category.is_empty()
+            {
+                categories.insert(category.clone());
             }
-            if let Some(cookie) = item.cookies.as_ref() {
-                if !cookie.is_empty() {
-                    cookies.insert(cookie.clone());
-                }
+            if let Some(cookie) = item.cookies.as_ref()
+                && !cookie.is_empty()
+            {
+                cookies.insert(cookie.clone());
             }
             score_total += item.risk_score;
             for tag in &item.risk_tags {
@@ -687,7 +688,7 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         });
     }
 
-    for rule in known_host_rules() {
+    for rule in catalog.host_rules.iter().cloned() {
         let hits: Vec<Evidence> = evidence
             .iter()
             .filter(|e| e.url.contains(&rule.host))
@@ -707,7 +708,7 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
     }
 
     let urls = evidence.iter().map(|e| e.url.clone()).collect::<Vec<_>>();
-    for rule in weighted_rules() {
+    for rule in catalog.weighted_rules.iter().cloned() {
         let (score, matched) = evaluate_weighted_rule(&rule, &urls, &joined_code);
         if score >= rule.threshold {
             let confidence = if score >= rule.threshold * 1.5 {
