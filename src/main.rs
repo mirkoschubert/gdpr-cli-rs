@@ -40,14 +40,29 @@ async fn main() -> Result<()> {
             if scan.output == OutputFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&findings)?);
             } else {
+                if findings.is_empty() {
+                    println!("Keine konkreten Findings erkannt.");
+                    if !scan.dynamic {
+                        println!("Tipp: Versuche es mit --dynamic fuer JS- und Browser-basierte Erkennung.");
+                    }
+                    return Ok(());
+                }
+
                 for finding in findings {
                     println!(
                         "[{}|{}] {}",
                         finding.category, finding.severity, finding.title
                     );
                     println!("  {}", finding.description);
-                    if let Some(first) = finding.evidence.first() {
-                        println!("  Evidence: {}", first.url);
+                    if finding.evidence.is_empty() {
+                        println!("  Evidence: (keine)");
+                    } else {
+                        for ev in finding.evidence.iter().take(3) {
+                            println!("  Evidence: {}", ev.url);
+                        }
+                        if finding.evidence.len() > 3 {
+                            println!("  ... {} weitere Evidence-Eintraege", finding.evidence.len() - 3);
+                        }
                     }
                     println!();
                 }

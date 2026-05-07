@@ -17,6 +17,24 @@ fn is_external_to_base(host: &str, base_host: &str) -> bool {
     host != base_host && !host.ends_with(&format!(".{base_host}"))
 }
 
+fn looks_like_tracking_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    let keywords = [
+        "analytics",
+        "tracking",
+        "tracker",
+        "pixel",
+        "tagmanager",
+        "adservice",
+        "doubleclick",
+        "adserver",
+        "ads.",
+        "matomo",
+        "hotjar",
+    ];
+    keywords.iter().any(|k| host.contains(k))
+}
+
 fn has_dynamic_evidence(finding: &Finding) -> bool {
     finding
         .evidence
@@ -268,6 +286,36 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
                     .to_string(),
                 confidence: "medium".to_string(),
                 evidence: third_party_hits,
+            });
+        }
+
+        let mut seen_tracking_hosts: HashSet<String> = HashSet::new();
+        let tracking_like_hits: Vec<Evidence> = evidence
+            .iter()
+            .filter_map(|ev| {
+                let host = hostname(&ev.url)?;
+                if is_external_to_base(&host, &base_host)
+                    && looks_like_tracking_host(&host)
+                    && seen_tracking_hosts.insert(host)
+                {
+                    Some(ev.clone())
+                } else {
+                    None
+                }
+            })
+            .take(10)
+            .collect();
+
+        if !tracking_like_hits.is_empty() {
+            findings.push(Finding {
+                tech_id: "tracking-like-hosts".to_string(),
+                category: "tracking".to_string(),
+                severity: "warn".to_string(),
+                title: "Tracking-verdächtige Hostnamen gefunden".to_string(),
+                description: "Externe Hosts mit typischen Tracking-/AdTech-Mustern wurden erkannt."
+                    .to_string(),
+                confidence: "low".to_string(),
+                evidence: tracking_like_hits,
             });
         }
     }
