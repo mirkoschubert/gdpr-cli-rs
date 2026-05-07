@@ -55,13 +55,17 @@ cargo run -- scan https://example.com --output json --out ./report.json
 
 ## Dynamic mode requirements
 
-Dynamic mode uses native Rust Playwright bindings (`playwright-rs`) and requires Playwright browsers installed once on the machine.
+Dynamic mode uses native Rust Playwright bindings (`playwright-rs`).
+
+On first dynamic run, the tool automatically tries to install missing Chromium browser binaries (install-on-first-run).
 
 Example installation:
 
 ```bash
 npx playwright@1.59.1 install chromium
 ```
+
+If auto-install fails (offline/network restrictions), run the command above manually and retry.
 
 ## Runtime tuning via environment variables
 

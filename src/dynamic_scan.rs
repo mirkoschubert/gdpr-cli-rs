@@ -1,5 +1,5 @@
 use anyhow::Result;
-use playwright_rs::Playwright;
+use playwright_rs::{install_browsers, Playwright};
 use scraper::{Html, Selector};
 use url::Url;
 
@@ -56,7 +56,23 @@ fn collect_dynamic_dom_evidence(target: &Url, html: &str) -> Vec<Evidence> {
 pub async fn run_dynamic_scan(url: &str) -> Result<Vec<Evidence>> {
     let target = Url::parse(url)?;
     let playwright = Playwright::launch().await?;
-    let browser = playwright.chromium().launch().await?;
+    let browser = match playwright.chromium().launch().await {
+        Ok(browser) => browser,
+        Err(first_err) => {
+            // Install-on-first-run fallback: if browsers are missing or outdated,
+            // install Chromium once and retry launch.
+            install_browsers(Some(&["chromium"])).await.map_err(|install_err| {
+                anyhow::anyhow!(
+                    "failed to launch chromium ({first_err}); automatic browser install also failed ({install_err})"
+                )
+            })?;
+            playwright.chromium().launch().await.map_err(|retry_err| {
+                anyhow::anyhow!(
+                    "failed to launch chromium after automatic install attempt: {retry_err}"
+                )
+            })?
+        }
+    };
     let page = browser.new_page().await?;
 
     let _ = page.goto(url, None).await?;

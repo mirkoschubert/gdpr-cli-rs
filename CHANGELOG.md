@@ -15,6 +15,7 @@ All notable changes to `gdpr-cli-rs` are documented in this file.
 - Local fixture scan support via `--input-file`.
 - Runtime tuning via environment variables for timeouts, limits, retries, and cache path.
 - Local static-asset cache and parallelized external asset fetches.
+- Install-on-first-run behavior for dynamic Chromium browser binaries.
 
 ### Testing
 - Unit tests for detectors and static parsing/url helpers.
