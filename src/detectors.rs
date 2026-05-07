@@ -1,11 +1,27 @@
 use crate::model::{Evidence, Finding};
+use std::collections::HashSet;
+use url::Url;
 
 fn hosts_match(url: &str, hosts: &[&str]) -> bool {
     hosts.iter().any(|h| url.contains(h))
 }
 
-pub fn detect_findings(_base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
+fn hostname(input: &str) -> Option<String> {
+    Url::parse(input)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_string()))
+}
+
+fn is_external_to_base(host: &str, base_host: &str) -> bool {
+    host != base_host && !host.ends_with(&format!(".{base_host}"))
+}
+
+pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
     let mut findings = Vec::new();
+    let base_host = Url::parse(base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_string()))
+        .unwrap_or_default();
     let joined_code = evidence
         .iter()
         .filter_map(|e| e.content.as_deref())
@@ -95,6 +111,34 @@ pub fn detect_findings(_base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             confidence: "medium".to_string(),
             evidence: wp_hits,
         });
+    }
+
+    if !base_host.is_empty() {
+        let mut seen_hosts: HashSet<String> = HashSet::new();
+        let third_party_hits: Vec<Evidence> = evidence
+            .iter()
+            .filter_map(|ev| {
+                let host = hostname(&ev.url)?;
+                if is_external_to_base(&host, &base_host) && seen_hosts.insert(host) {
+                    Some(ev.clone())
+                } else {
+                    None
+                }
+            })
+            .take(10)
+            .collect();
+
+        if !third_party_hits.is_empty() {
+            findings.push(Finding {
+                tech_id: "third-party-requests".to_string(),
+                category: "network".to_string(),
+                title: "Externe Drittanbieter-Aufrufe gefunden".to_string(),
+                description: "Die Seite bindet Ressourcen von externen Hosts ein, die datenschutzrechtlich relevant sein koennen."
+                    .to_string(),
+                confidence: "medium".to_string(),
+                evidence: third_party_hits,
+            });
+        }
     }
 
     if joined_code.contains("pixel.wp.com")
