@@ -1,0 +1,91 @@
+# gdpr-cli-rs
+
+Rust port of `gdpr-cli` for GDPR-focused website scans with:
+
+- static analysis (HTML/CSS/JS + inline code),
+- optional browser-backed dynamic analysis (`--dynamic`),
+- rule-based detection for trackers, fonts, WordPress, CDNs, consent hints, and fingerprinting signals.
+
+## Build
+
+```bash
+cargo build
+```
+
+## Run
+
+Basic scan:
+
+```bash
+cargo run -- scan https://example.com
+```
+
+JSON output:
+
+```bash
+cargo run -- scan https://example.com --output json
+```
+
+Dynamic browser-backed scan:
+
+```bash
+cargo run -- scan https://example.com --dynamic
+```
+
+Scan local fixture HTML:
+
+```bash
+cargo run -- scan https://example.com --input-file ./fixtures/sample.html --output json
+```
+
+Write machine-readable report file:
+
+```bash
+cargo run -- scan https://example.com --output json --out ./report.json
+```
+
+## CLI options
+
+`scan [url]`
+
+- `--input-file <path>`: scan local HTML instead of live URL fetch
+- `--output <human|json>`: choose console output format
+- `--dynamic`: enable dynamic browser-backed evidence collection
+- `--out <path>`: additionally write findings as JSON report file
+
+## Dynamic mode requirements
+
+Dynamic mode uses native Rust Playwright bindings (`playwright-rs`) and requires Playwright browsers installed once on the machine.
+
+Example installation:
+
+```bash
+npx playwright@1.59.1 install chromium
+```
+
+## Runtime tuning via environment variables
+
+Static fetch/runtime behavior can be tuned without recompiling:
+
+- `GDPR_CLI_TIMEOUT_MS` (default: `8000`)
+- `GDPR_CLI_MAX_ASSETS` (default: `25`)
+- `GDPR_CLI_MAX_BODY_CHARS` (default: `20000`)
+- `GDPR_CLI_RETRIES` (default: `1`)
+- `GDPR_CLI_CACHE_DIR` (default: `.gdpr-cache`)
+- `GDPR_CLI_RUN_DYNAMIC_SMOKE=1` to enable the opt-in dynamic smoke test
+
+## Tests
+
+Run full test suite:
+
+```bash
+cargo test
+```
+
+Includes:
+
+- detector unit tests,
+- parsing/url unit tests,
+- fixture pipeline integration tests,
+- CLI integration tests,
+- opt-in dynamic smoke test.
