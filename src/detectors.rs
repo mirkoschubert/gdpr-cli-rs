@@ -503,10 +503,36 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
     if !matched_wp_risks.is_empty() {
         let mut risk_tags = HashSet::new();
         let mut severities = HashSet::new();
+        let mut names = Vec::new();
+        let mut statuses = HashSet::new();
+        let mut categories = HashSet::new();
+        let mut cookies = HashSet::new();
+        let mut score_total: u32 = 0;
         let mut slugs = Vec::new();
         for item in &matched_wp_risks {
             slugs.push(item.slug.clone());
+            if let Some(name) = item.name.as_ref() {
+                if !name.is_empty() {
+                    names.push(name.clone());
+                }
+            }
             severities.insert(item.severity.clone());
+            if let Some(status) = item.gdpr_status.as_ref() {
+                if !status.is_empty() {
+                    statuses.insert(status.clone());
+                }
+            }
+            if let Some(category) = item.category.as_ref() {
+                if !category.is_empty() {
+                    categories.insert(category.clone());
+                }
+            }
+            if let Some(cookie) = item.cookies.as_ref() {
+                if !cookie.is_empty() {
+                    cookies.insert(cookie.clone());
+                }
+            }
+            score_total += item.risk_score;
             for tag in &item.risk_tags {
                 risk_tags.insert(tag.clone());
             }
@@ -519,16 +545,34 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
             "info"
         };
         let mut tag_list = risk_tags.into_iter().collect::<Vec<_>>();
+        let mut name_list = names;
+        let mut status_list = statuses.into_iter().collect::<Vec<_>>();
+        let mut category_list = categories.into_iter().collect::<Vec<_>>();
+        let mut cookie_list = cookies.into_iter().collect::<Vec<_>>();
         tag_list.sort();
+        name_list.sort();
+        status_list.sort();
+        category_list.sort();
+        cookie_list.sort();
         slugs.sort();
+        let avg_score = if matched_wp_risks.is_empty() {
+            0
+        } else {
+            score_total / (matched_wp_risks.len() as u32)
+        };
         findings.push(Finding {
             tech_id: "wordpress-risk-map-match".to_string(),
             category: "cms".to_string(),
             severity: severity.to_string(),
             title: "WordPress plugin risk map matches".to_string(),
             description: format!(
-                "Plugin slugs: {} | Risk tags: {}",
+                "Plugins: {} | Slugs: {} | Status: {} | Categories: {} | Cookies: {} | Avg score: {} | Risk tags: {}",
+                if name_list.is_empty() { "-".to_string() } else { name_list.join(", ") },
                 slugs.join(", "),
+                if status_list.is_empty() { "-".to_string() } else { status_list.join(", ") },
+                if category_list.is_empty() { "-".to_string() } else { category_list.join(", ") },
+                if cookie_list.is_empty() { "-".to_string() } else { cookie_list.join(", ") },
+                avg_score,
                 tag_list.join(", ")
             ),
             confidence: "medium".to_string(),

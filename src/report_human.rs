@@ -242,10 +242,16 @@ impl ReportRenderer for HumanReportRenderer {
                 .iter()
                 .filter(|f| f.category == "prefetching" || f.tech_id.contains("prefetch"))
                 .collect::<Vec<_>>();
+            let wordpress_findings = view
+                .findings
+                .iter()
+                .filter(|f| f.category == "cms" || f.tech_id.contains("wordpress"))
+                .collect::<Vec<_>>();
 
             Self::print_task_section("ANALYTICS", &analytics_findings);
             Self::print_task_section("FONTS", &font_findings);
             Self::print_task_section("PREFETCHING", &prefetch_findings);
+            Self::print_task_section("WORDPRESS", &wordpress_findings);
         }
 
         if view.findings.is_empty() {
@@ -266,6 +272,7 @@ impl ReportRenderer for HumanReportRenderer {
                 || category == "prefetching"
                 || category == "fonts"
                 || category == "tracking"
+                || category == "cms"
             {
                 continue;
             }

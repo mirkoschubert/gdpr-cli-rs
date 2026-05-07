@@ -6,7 +6,9 @@ use gdpr_cli_rs::detectors::detect_findings;
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
 use gdpr_cli_rs::model::Finding;
 use gdpr_cli_rs::report_human::{HumanReportRenderer, ReportRenderer, ReportView};
-use gdpr_cli_rs::rule_catalog::{bootstrap_rules_cache_if_missing, run_rules_update};
+use gdpr_cli_rs::rule_catalog::{
+    bootstrap_rules_cache_if_missing, detect_easyprivacy_runtime_hits, run_rules_update,
+};
 use gdpr_cli_rs::run_detection_on_file;
 use gdpr_cli_rs::static_scan::ScanSummary;
 use gdpr_cli_rs::static_scan::normalize_scan_url;
@@ -84,8 +86,13 @@ struct FontsCheck {
 #[derive(Serialize, Default)]
 struct WordpressCheck {
     plugin_slugs: Vec<String>,
+    plugin_names: Vec<String>,
     theme_slugs: Vec<String>,
     matched_urls: Vec<String>,
+    gdpr_statuses: Vec<String>,
+    categories: Vec<String>,
+    cookies: Vec<String>,
+    avg_risk_score: Option<u32>,
     risk_tags: Vec<String>,
 }
 
@@ -172,6 +179,15 @@ fn parse_bool_field(description: &str, key: &str) -> bool {
     description.contains(&format!("{key}: detected"))
 }
 
+fn merge_unique(target: &mut Vec<String>, incoming: Vec<String>) {
+    for value in incoming {
+        if !target.contains(&value) {
+            target.push(value);
+        }
+    }
+    target.sort();
+}
+
 fn to_json_finding(f: &Finding) -> JsonFinding {
     let mut matched_indicators = Vec::new();
     let mut score = None;
@@ -231,9 +247,18 @@ fn extract_checks(findings: &[Finding]) -> JsonChecks {
                 checks.fonts.weights = parse_pipe_field(&finding.description, "Weights: ");
             }
             "wordpress-theme-plugin-details" => {
-                checks.wordpress.theme_slugs = parse_pipe_field(&finding.description, "Themes: ");
-                checks.wordpress.plugin_slugs = parse_pipe_field(&finding.description, "Plugins: ");
-                checks.wordpress.matched_urls = finding.evidence.iter().map(|e| e.url.clone()).collect();
+                merge_unique(
+                    &mut checks.wordpress.theme_slugs,
+                    parse_pipe_field(&finding.description, "Themes: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.plugin_slugs,
+                    parse_pipe_field(&finding.description, "Plugins: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.matched_urls,
+                    finding.evidence.iter().map(|e| e.url.clone()).collect(),
+                );
             }
             "analytics-config-details" => {
                 checks.analytics.ga_ids = parse_pipe_field(&finding.description, "GA IDs: ");
@@ -262,7 +287,37 @@ fn extract_checks(findings: &[Finding]) -> JsonChecks {
                 }
             }
             "wordpress-risk-map-match" => {
-                checks.wordpress.risk_tags = parse_pipe_field(&finding.description, "Risk tags: ");
+                merge_unique(
+                    &mut checks.wordpress.plugin_names,
+                    parse_pipe_field(&finding.description, "Plugins: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.plugin_slugs,
+                    parse_pipe_field(&finding.description, "Slugs: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.gdpr_statuses,
+                    parse_pipe_field(&finding.description, "Status: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.categories,
+                    parse_pipe_field(&finding.description, "Categories: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.cookies,
+                    parse_pipe_field(&finding.description, "Cookies: "),
+                );
+                merge_unique(
+                    &mut checks.wordpress.risk_tags,
+                    parse_pipe_field(&finding.description, "Risk tags: "),
+                );
+                checks.wordpress.avg_risk_score = finding
+                    .description
+                    .split('|')
+                    .map(str::trim)
+                    .find_map(|part| part.strip_prefix("Avg score: "))
+                    .and_then(|value| value.parse::<u32>().ok())
+                    .or(checks.wordpress.avg_risk_score);
             }
             _ => {}
         }
@@ -363,8 +418,11 @@ async fn main() -> Result<()> {
                         }
                     }
                 }
+                let mut runtime_rules_findings = detect_easyprivacy_runtime_hits(&evidence);
+                let mut findings = detect_findings(&normalized_scan_url, &evidence);
+                findings.append(&mut runtime_rules_findings);
                 (
-                    detect_findings(&normalized_scan_url, &evidence),
+                    findings,
                     Some(summary),
                     scan_url.to_string(),
                     normalized_scan_url,
