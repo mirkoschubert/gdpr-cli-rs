@@ -1,6 +1,6 @@
 use crate::model::{Evidence, Finding};
 use crate::rule_catalog::known_host_rules;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use url::Url;
 
 fn hosts_match(url: &str, hosts: &[&str]) -> bool {
@@ -15,6 +15,53 @@ fn hostname(input: &str) -> Option<String> {
 
 fn is_external_to_base(host: &str, base_host: &str) -> bool {
     host != base_host && !host.ends_with(&format!(".{base_host}"))
+}
+
+fn has_dynamic_evidence(finding: &Finding) -> bool {
+    finding
+        .evidence
+        .iter()
+        .any(|e| e.kind.starts_with("dynamic_"))
+}
+
+fn has_static_evidence(finding: &Finding) -> bool {
+    finding
+        .evidence
+        .iter()
+        .any(|e| !e.kind.starts_with("dynamic_"))
+}
+
+fn merged_confidence(existing: &str, has_static: bool, has_dynamic: bool) -> String {
+    if has_static && has_dynamic {
+        return "high".to_string();
+    }
+    match existing {
+        "high" => "high".to_string(),
+        "medium" => "medium".to_string(),
+        _ => "low".to_string(),
+    }
+}
+
+fn merge_findings(mut findings: Vec<Finding>) -> Vec<Finding> {
+    let mut merged: HashMap<String, Finding> = HashMap::new();
+
+    for finding in findings.drain(..) {
+        if let Some(existing) = merged.get_mut(&finding.tech_id) {
+            existing.evidence.extend(finding.evidence);
+            let static_seen = has_static_evidence(existing);
+            let dynamic_seen = has_dynamic_evidence(existing);
+            existing.confidence = merged_confidence(&existing.confidence, static_seen, dynamic_seen);
+            continue;
+        }
+
+        let mut fresh = finding;
+        let static_seen = has_static_evidence(&fresh);
+        let dynamic_seen = has_dynamic_evidence(&fresh);
+        fresh.confidence = merged_confidence(&fresh.confidence, static_seen, dynamic_seen);
+        merged.insert(fresh.tech_id.clone(), fresh);
+    }
+
+    merged.into_values().collect()
 }
 
 pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
@@ -192,7 +239,7 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         }
     }
 
-    findings
+    merge_findings(findings)
 }
 
 #[cfg(test)]
@@ -253,5 +300,29 @@ mod tests {
 
         let findings = detect_findings("https://example.com", &evidence);
         assert!(findings.iter().any(|f| f.tech_id == "meta-pixel"));
+    }
+
+    #[test]
+    fn merges_same_tech_and_boosts_confidence_with_dynamic_evidence() {
+        let evidence = vec![
+            ev(
+                "https://www.google-analytics.com/analytics.js",
+                "script",
+                Some("google-analytics.com/analytics.js"),
+            ),
+            ev(
+                "https://www.google-analytics.com/collect?v=1",
+                "dynamic_xhr",
+                Some("status:200"),
+            ),
+        ];
+
+        let findings = detect_findings("https://example.com", &evidence);
+        let ga = findings
+            .iter()
+            .find(|f| f.tech_id == "google-analytics")
+            .expect("google analytics finding should exist");
+        assert_eq!(ga.confidence, "high");
+        assert!(ga.evidence.len() >= 2);
     }
 }

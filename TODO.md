@@ -6,7 +6,7 @@
 - [x] Basic detectors (analytics, fonts, WordPress, third-party hosts)
 - [x] Optional dynamic request collection via Playwright bridge
 - [ ] Native Rust Playwright integration (replace Node bridge)
-- [ ] Merge static + dynamic evidence with confidence scoring
+- [x] Merge static + dynamic evidence with confidence scoring
 
 ## Detection Coverage
 - [x] Analytics host and code-signature detection
