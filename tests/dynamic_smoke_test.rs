@@ -1,7 +1,7 @@
 use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
 
-#[test]
-fn dynamic_scan_smoke_test_opt_in() {
+#[tokio::test]
+async fn dynamic_scan_smoke_test_opt_in() {
     let enabled = std::env::var("GDPR_CLI_RUN_DYNAMIC_SMOKE")
         .map(|v| {
             let normalized = v.trim().to_ascii_lowercase();
@@ -15,6 +15,7 @@ fn dynamic_scan_smoke_test_opt_in() {
     }
 
     let evidence = run_dynamic_scan("https://example.com")
+        .await
         .expect("dynamic scan should run when smoke test is explicitly enabled");
     assert!(
         !evidence.is_empty(),

@@ -1,69 +1,76 @@
-use anyhow::{Context, Result};
-use std::process::Command;
+use anyhow::Result;
+use playwright_rs::Playwright;
+use scraper::{Html, Selector};
+use url::Url;
 
 use crate::model::Evidence;
 
-pub fn run_dynamic_scan(url: &str) -> Result<Vec<Evidence>> {
-    let playwright_check = Command::new("node")
-        .arg("-e")
-        .arg("import('playwright').then(()=>process.exit(0)).catch(()=>process.exit(1))")
-        .output()
-        .context("node is required for --dynamic mode")?;
-    if !playwright_check.status.success() {
-        anyhow::bail!(
-            "--dynamic requested, but Node package 'playwright' is not available. Run `pnpm add playwright` or `npm i playwright` in this project."
-        );
+fn resolve_url(base: &Url, maybe_relative: &str) -> Option<String> {
+    if maybe_relative.trim().is_empty() {
+        return None;
+    }
+    if let Ok(url) = Url::parse(maybe_relative) {
+        return Some(url.to_string());
+    }
+    base.join(maybe_relative).ok().map(|u| u.to_string())
+}
+
+fn collect_dynamic_dom_evidence(target: &Url, html: &str) -> Vec<Evidence> {
+    let document = Html::parse_document(html);
+    let script_sel = Selector::parse("script[src]").expect("valid selector");
+    let css_sel = Selector::parse("link[rel='stylesheet'][href]").expect("valid selector");
+    let img_sel = Selector::parse("img[src]").expect("valid selector");
+    let mut evidence = Vec::new();
+
+    for el in document.select(&script_sel) {
+        if let Some(src) = el.value().attr("src").and_then(|v| resolve_url(target, v)) {
+            evidence.push(Evidence {
+                url: src,
+                kind: "dynamic_script".to_string(),
+                content: None,
+            });
+        }
+    }
+    for el in document.select(&css_sel) {
+        if let Some(href) = el.value().attr("href").and_then(|v| resolve_url(target, v)) {
+            evidence.push(Evidence {
+                url: href,
+                kind: "dynamic_stylesheet".to_string(),
+                content: None,
+            });
+        }
+    }
+    for el in document.select(&img_sel) {
+        if let Some(src) = el.value().attr("src").and_then(|v| resolve_url(target, v)) {
+            evidence.push(Evidence {
+                url: src,
+                kind: "dynamic_image".to_string(),
+                content: None,
+            });
+        }
     }
 
-    let script = r#"
-import { chromium } from 'playwright';
+    evidence
+}
 
-const target = process.argv[1];
-const browser = await chromium.launch({ headless: true });
-const context = await browser.newContext();
-const page = await context.newPage();
+pub async fn run_dynamic_scan(url: &str) -> Result<Vec<Evidence>> {
+    let target = Url::parse(url)?;
+    let playwright = Playwright::launch().await?;
+    let browser = playwright.chromium().launch().await?;
+    let page = browser.new_page().await?;
 
-const items = [];
+    let _ = page.goto(url, None).await?;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
 
-page.on('requestfinished', async (request) => {
-  const response = await request.response();
-  items.push({
-    url: request.url(),
-    kind: `dynamic_${request.resourceType()}`,
-    content: response ? `status:${response.status()}` : null
-  });
-});
+    let rendered_html = page.content().await.unwrap_or_default();
+    browser.close().await?;
 
-page.on('requestfailed', (request) => {
-  items.push({
-    url: request.url(),
-    kind: `dynamic_${request.resourceType()}`,
-    content: 'failed'
-  });
-});
+    let mut evidence = vec![Evidence {
+        url: target.to_string(),
+        kind: "dynamic_document".to_string(),
+        content: None,
+    }];
+    evidence.extend(collect_dynamic_dom_evidence(&target, &rendered_html));
 
-await page.goto(target, { waitUntil: 'networkidle', timeout: 45000 });
-await page.waitForTimeout(1500);
-await browser.close();
-
-console.log(JSON.stringify(items));
-"#;
-
-    let output = Command::new("node")
-        .arg("--input-type=module")
-        .arg("-e")
-        .arg(script)
-        .arg(url)
-        .output()
-        .context("could not run node/playwright bridge")?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("dynamic scan failed: {stderr}");
-    }
-
-    let stdout = String::from_utf8(output.stdout).context("invalid dynamic scanner output")?;
-    let parsed: Vec<Evidence> =
-        serde_json::from_str(stdout.trim()).unwrap_or_else(|_| Vec::<Evidence>::new());
-    Ok(parsed)
+    Ok(evidence)
 }

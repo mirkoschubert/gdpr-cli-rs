@@ -5,7 +5,7 @@
 - [x] Static evidence extraction (HTML/CSS/JS/inline/meta)
 - [x] Basic detectors (analytics, fonts, WordPress, third-party hosts)
 - [x] Optional dynamic request collection via Playwright bridge
-- [ ] Native Rust Playwright integration (replace Node bridge)
+- [x] Native Rust Playwright integration (replace Node bridge)
 - [x] Merge static + dynamic evidence with confidence scoring
 
 ## Detection Coverage

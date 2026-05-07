@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
                 })?;
                 let mut evidence = run_static_scan(scan_url).await?;
                 if scan.dynamic {
-                    let mut dynamic_evidence = run_dynamic_scan(scan_url)?;
+                    let mut dynamic_evidence = run_dynamic_scan(scan_url).await?;
                     evidence.append(&mut dynamic_evidence);
                 }
                 detect_findings(scan_url, &evidence)
