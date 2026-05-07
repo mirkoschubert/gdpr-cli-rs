@@ -28,7 +28,7 @@
 - [x] Unit tests for URL normalization and URL resolution
 - [x] Fixture-based integration test for detection pipeline
 - [x] File-based integration test helper
-- [ ] CLI integration tests (`scan --output json`, `scan --input-file`)
+- [x] CLI integration tests (`scan --output json`, `scan --input-file`)
 - [ ] Dynamic scan smoke test behind opt-in env var
 
 ## Performance / Reliability
@@ -40,4 +40,4 @@
 ## Project Workflow
 - [x] Local git repository initialized
 - [x] Incremental local commits in small steps
-- [ ] Keep this TODO updated after every completed step
+- [x] Keep this TODO updated after every completed step
