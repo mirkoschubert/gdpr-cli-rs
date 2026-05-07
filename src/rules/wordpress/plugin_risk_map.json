@@ -1,0 +1,22 @@
+{
+  "source": "blogmojo-snapshot",
+  "source_url": "https://www.blogmojo.de/wordpress-plugins-dsgvo/",
+  "note": "Curated risk mapping snapshot. Review entries regularly.",
+  "plugins": [
+    {
+      "slug": "google-analytics-for-wordpress",
+      "risk_tags": ["tracking", "analytics"],
+      "severity": "high"
+    },
+    {
+      "slug": "mailpoet",
+      "risk_tags": ["newsletter", "third-party-processing"],
+      "severity": "warn"
+    },
+    {
+      "slug": "jetpack",
+      "risk_tags": ["tracking", "wordpress-com"],
+      "severity": "high"
+    }
+  ]
+}

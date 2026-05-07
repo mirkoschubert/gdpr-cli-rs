@@ -43,7 +43,11 @@ fn scan_input_file_outputs_json_findings() {
         .clone();
 
     let parsed: Value = serde_json::from_slice(&output).expect("valid JSON output");
-    let arr = parsed.as_array().expect("top-level array");
+    assert!(parsed.get("checks").is_some(), "checks section should exist");
+    let arr = parsed
+        .get("findings")
+        .and_then(|v| v.as_array())
+        .expect("findings array");
     assert!(!arr.is_empty(), "expected at least one finding");
 
     let ids: Vec<&str> = arr
@@ -101,7 +105,10 @@ fn scan_writes_json_report_to_out_file() {
 
     let written = fs::read_to_string(out_file.path()).expect("output file should be readable");
     let parsed: Value = serde_json::from_str(&written).expect("output file should contain json");
-    assert!(parsed.is_array(), "report file should contain finding array");
+    assert!(
+        parsed.get("scan").is_some() && parsed.get("findings").is_some(),
+        "report file should contain structured scan + findings JSON"
+    );
 }
 
 #[test]

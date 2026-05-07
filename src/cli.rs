@@ -10,6 +10,8 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     Scan(ScanArgs),
+    Rules(RulesCommand),
+    Baseline(BaselineCommand),
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, ValueEnum)]
@@ -39,4 +41,42 @@ pub struct ScanArgs {
     pub out: Option<String>,
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     pub output: OutputFormat,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct RulesCommand {
+    #[command(subcommand)]
+    pub command: RulesSubcommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RulesSubcommand {
+    Update(RulesUpdateArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct RulesUpdateArgs {
+    #[arg(long = "source")]
+    pub sources: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct BaselineCommand {
+    #[command(subcommand)]
+    pub command: BaselineSubcommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BaselineSubcommand {
+    Run(BaselineRunArgs),
+}
+
+#[derive(Debug, clap::Args, Clone)]
+pub struct BaselineRunArgs {
+    #[arg(long, default_value = "websites.txt")]
+    pub websites: String,
+    #[arg(long, default_value = "website-examples.md")]
+    pub examples: String,
+    #[arg(long, default_value = "baseline-report.json")]
+    pub out: String,
 }

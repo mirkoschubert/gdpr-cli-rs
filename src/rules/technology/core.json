@@ -1,0 +1,25 @@
+[
+  {
+    "id": "technology-cloudfront",
+    "category": "cdn",
+    "severity": "info",
+    "title": "CloudFront CDN endpoints",
+    "description": "Amazon CloudFront endpoints were detected.",
+    "threshold": 1.0,
+    "indicators": [
+      { "kind": "host", "pattern": "cloudfront.net", "weight": 1.0 }
+    ]
+  },
+  {
+    "id": "technology-criteo",
+    "category": "tracking",
+    "severity": "high",
+    "title": "Criteo ad-tech endpoints",
+    "description": "Criteo ad-tech endpoints were detected.",
+    "threshold": 1.0,
+    "indicators": [
+      { "kind": "host", "pattern": "criteo.com", "weight": 1.0 },
+      { "kind": "host", "pattern": "criteo.net", "weight": 1.0 }
+    ]
+  }
+]

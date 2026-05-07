@@ -1,3 +1,4 @@
+pub mod baseline;
 pub mod cli;
 pub mod detectors;
 pub mod dynamic_scan;

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "tracker-doubleclick",
+    "category": "tracking",
+    "severity": "high",
+    "title": "DoubleClick tracking endpoints",
+    "description": "Google DoubleClick/Ads endpoints were detected.",
+    "threshold": 1.0,
+    "indicators": [
+      { "kind": "host", "pattern": "doubleclick.net", "weight": 1.0 },
+      { "kind": "host", "pattern": "googlesyndication.com", "weight": 0.8 }
+    ]
+  },
+  {
+    "id": "tracker-taboola-outbrain",
+    "category": "tracking",
+    "severity": "warn",
+    "title": "Native ad/tracking network endpoints",
+    "description": "Taboola/Outbrain related endpoints were detected.",
+    "threshold": 1.0,
+    "indicators": [
+      { "kind": "host", "pattern": "taboola.com", "weight": 1.0 },
+      { "kind": "host", "pattern": "outbrain.com", "weight": 1.0 }
+    ]
+  }
+]

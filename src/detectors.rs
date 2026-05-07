@@ -1,5 +1,7 @@
 use crate::model::{Evidence, Finding};
-use crate::rule_catalog::known_host_rules;
+use crate::rule_catalog::{
+    evaluate_weighted_rule, known_host_rules, weighted_rules, wordpress_risk_catalog,
+};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use url::Url;
@@ -488,6 +490,60 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         });
     }
 
+    let mut matched_wp_risks = Vec::new();
+    for plugin in &wordpress_risk_catalog().plugins {
+        let slug = format!("/{}/", plugin.slug);
+        let matched = evidence.iter().any(|e| {
+            e.url.contains("/wp-content/plugins/") && e.url.contains(&slug)
+        });
+        if matched {
+            matched_wp_risks.push(plugin.clone());
+        }
+    }
+    if !matched_wp_risks.is_empty() {
+        let mut risk_tags = HashSet::new();
+        let mut severities = HashSet::new();
+        let mut slugs = Vec::new();
+        for item in &matched_wp_risks {
+            slugs.push(item.slug.clone());
+            severities.insert(item.severity.clone());
+            for tag in &item.risk_tags {
+                risk_tags.insert(tag.clone());
+            }
+        }
+        let severity = if severities.contains("high") {
+            "high"
+        } else if severities.contains("warn") {
+            "warn"
+        } else {
+            "info"
+        };
+        let mut tag_list = risk_tags.into_iter().collect::<Vec<_>>();
+        tag_list.sort();
+        slugs.sort();
+        findings.push(Finding {
+            tech_id: "wordpress-risk-map-match".to_string(),
+            category: "cms".to_string(),
+            severity: severity.to_string(),
+            title: "WordPress plugin risk map matches".to_string(),
+            description: format!(
+                "Plugin slugs: {} | Risk tags: {}",
+                slugs.join(", "),
+                tag_list.join(", ")
+            ),
+            confidence: "medium".to_string(),
+            evidence: evidence
+                .iter()
+                .filter(|e| {
+                    e.url.contains("/wp-content/plugins/")
+                        && slugs.iter().any(|slug| e.url.contains(&format!("/{slug}/")))
+                })
+                .take(10)
+                .cloned()
+                .collect(),
+        });
+    }
+
     if !base_host.is_empty() {
         let mut seen_hosts: HashSet<String> = HashSet::new();
         let third_party_hits: Vec<Evidence> = evidence
@@ -602,6 +658,40 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
                 description: rule.description,
                 confidence: "medium".to_string(),
                 evidence: hits,
+            });
+        }
+    }
+
+    let urls = evidence.iter().map(|e| e.url.clone()).collect::<Vec<_>>();
+    for rule in weighted_rules() {
+        let (score, matched) = evaluate_weighted_rule(&rule, &urls, &joined_code);
+        if score >= rule.threshold {
+            let confidence = if score >= rule.threshold * 1.5 {
+                "high"
+            } else if score >= rule.threshold {
+                "medium"
+            } else {
+                "low"
+            };
+            findings.push(Finding {
+                tech_id: rule.id,
+                category: rule.category,
+                severity: rule.severity,
+                title: rule.title,
+                description: format!(
+                    "{} | matched_indicators: {} | score: {:.2} threshold: {:.2}",
+                    rule.description,
+                    matched.join(", "),
+                    score,
+                    rule.threshold
+                ),
+                confidence: confidence.to_string(),
+                evidence: evidence
+                    .iter()
+                    .filter(|e| matched.iter().any(|m| e.url.contains(m.rsplit(':').next().unwrap_or_default())))
+                    .take(8)
+                    .cloned()
+                    .collect(),
             });
         }
     }
@@ -783,5 +873,21 @@ mod tests {
         assert!(font_details.description.contains("Inter"));
         assert!(font_details.description.contains("italic"));
         assert!(font_details.description.contains("400"));
+    }
+
+    #[test]
+    fn matches_wordpress_risk_map_plugins() {
+        let evidence = vec![ev(
+            "https://example.com/wp-content/plugins/jetpack/modules/stats.js",
+            "script",
+            None,
+        )];
+        let findings = detect_findings("https://example.com", &evidence);
+        let match_finding = findings
+            .iter()
+            .find(|f| f.tech_id == "wordpress-risk-map-match")
+            .expect("wordpress risk map finding should exist");
+        assert!(match_finding.description.contains("jetpack"));
+        assert!(match_finding.description.contains("tracking"));
     }
 }
