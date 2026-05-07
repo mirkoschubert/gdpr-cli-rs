@@ -23,29 +23,20 @@ fn resolve_url(base: &Url, maybe_relative: &str) -> Option<String> {
     base.join(maybe_relative).ok().map(|u| u.to_string())
 }
 
-pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
-    let target = normalize_url(input_url)?;
-    let client = Client::builder().build()?;
-    let html_body = client
-        .get(target.as_str())
-        .send()
-        .await?
-        .text()
-        .await
-        .context("could not read HTML body")?;
-
-    let document = Html::parse_document(&html_body);
+fn collect_document_evidence(target: &Url, html_body: &str) -> (Vec<Evidence>, Vec<(String, String)>) {
+    let document = Html::parse_document(html_body);
     let script_sel = Selector::parse("script[src]").expect("valid selector");
     let css_sel = Selector::parse("link[rel='stylesheet'][href]").expect("valid selector");
     let img_sel = Selector::parse("img[src]").expect("valid selector");
     let meta_sel = Selector::parse("meta[name='generator'][content]").expect("valid selector");
+    let inline_script_sel = Selector::parse("script:not([src])").expect("valid selector");
+    let inline_style_sel = Selector::parse("style").expect("valid selector");
 
     let mut evidence = Vec::new();
-
     let mut external_assets = Vec::new();
 
     for el in document.select(&script_sel) {
-        if let Some(src) = el.value().attr("src").and_then(|v| resolve_url(&target, v)) {
+        if let Some(src) = el.value().attr("src").and_then(|v| resolve_url(target, v)) {
             external_assets.push((src.clone(), "script".to_string()));
             evidence.push(Evidence {
                 url: src,
@@ -59,7 +50,7 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
         if let Some(href) = el
             .value()
             .attr("href")
-            .and_then(|v| resolve_url(&target, v))
+            .and_then(|v| resolve_url(target, v))
         {
             external_assets.push((href.clone(), "stylesheet".to_string()));
             evidence.push(Evidence {
@@ -71,7 +62,7 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
     }
 
     for el in document.select(&img_sel) {
-        if let Some(src) = el.value().attr("src").and_then(|v| resolve_url(&target, v)) {
+        if let Some(src) = el.value().attr("src").and_then(|v| resolve_url(target, v)) {
             evidence.push(Evidence {
                 url: src,
                 kind: "image".to_string(),
@@ -90,7 +81,6 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
         }
     }
 
-    let inline_script_sel = Selector::parse("script:not([src])").expect("valid selector");
     for (idx, el) in document.select(&inline_script_sel).enumerate() {
         let code = el.text().collect::<Vec<_>>().join("\n").trim().to_string();
         if !code.is_empty() {
@@ -102,7 +92,6 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
         }
     }
 
-    let inline_style_sel = Selector::parse("style").expect("valid selector");
     for (idx, el) in document.select(&inline_style_sel).enumerate() {
         let css = el.text().collect::<Vec<_>>().join("\n").trim().to_string();
         if !css.is_empty() {
@@ -113,6 +102,22 @@ pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
             });
         }
     }
+
+    (evidence, external_assets)
+}
+
+pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {
+    let target = normalize_url(input_url)?;
+    let client = Client::builder().build()?;
+    let html_body = client
+        .get(target.as_str())
+        .send()
+        .await?
+        .text()
+        .await
+        .context("could not read HTML body")?;
+
+    let (mut evidence, external_assets) = collect_document_evidence(&target, &html_body);
 
     for (asset_url, asset_kind) in external_assets.into_iter().take(25) {
         if asset_kind != "script" && asset_kind != "stylesheet" {
@@ -153,5 +158,35 @@ mod tests {
 
         assert_eq!(rel, "https://example.com/script.js");
         assert_eq!(abs, "https://cdn.example.org/lib.js");
+    }
+
+    #[test]
+    fn collect_document_evidence_extracts_expected_kinds() {
+        let base = Url::parse("https://example.com/").expect("base URL");
+        let html = r#"
+            <html>
+              <head>
+                <meta name="generator" content="WordPress 6.0" />
+                <link rel="stylesheet" href="/style.css" />
+                <style>body { color: black; }</style>
+              </head>
+              <body>
+                <script src="/app.js"></script>
+                <script>gtag('config', 'UA-1-1')</script>
+                <img src="https://cdn.example.org/logo.png" />
+              </body>
+            </html>
+        "#;
+
+        let (evidence, assets) = collect_document_evidence(&base, html);
+        let kinds: Vec<&str> = evidence.iter().map(|e| e.kind.as_str()).collect();
+
+        assert!(kinds.contains(&"meta"));
+        assert!(kinds.contains(&"stylesheet"));
+        assert!(kinds.contains(&"inline_style"));
+        assert!(kinds.contains(&"script"));
+        assert!(kinds.contains(&"inline_script"));
+        assert!(kinds.contains(&"image"));
+        assert_eq!(assets.len(), 2);
     }
 }
