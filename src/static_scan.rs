@@ -23,7 +23,10 @@ fn resolve_url(base: &Url, maybe_relative: &str) -> Option<String> {
     base.join(maybe_relative).ok().map(|u| u.to_string())
 }
 
-fn collect_document_evidence(target: &Url, html_body: &str) -> (Vec<Evidence>, Vec<(String, String)>) {
+pub(crate) fn collect_document_evidence(
+    target: &Url,
+    html_body: &str,
+) -> (Vec<Evidence>, Vec<(String, String)>) {
     let document = Html::parse_document(html_body);
     let script_sel = Selector::parse("script[src]").expect("valid selector");
     let css_sel = Selector::parse("link[rel='stylesheet'][href]").expect("valid selector");
@@ -104,6 +107,11 @@ fn collect_document_evidence(target: &Url, html_body: &str) -> (Vec<Evidence>, V
     }
 
     (evidence, external_assets)
+}
+
+pub fn collect_document_evidence_for_test(base_url: &str, html_body: &str) -> Vec<Evidence> {
+    let base = normalize_url(base_url).expect("base URL should be valid");
+    collect_document_evidence(&base, html_body).0
 }
 
 pub async fn run_static_scan(input_url: &str) -> Result<Vec<Evidence>> {

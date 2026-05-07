@@ -1,15 +1,9 @@
-mod cli;
-mod detectors;
-mod dynamic_scan;
-mod model;
-mod static_scan;
-
 use anyhow::Result;
 use clap::Parser;
-use cli::{Cli, Commands, OutputFormat};
-use detectors::detect_findings;
-use dynamic_scan::run_dynamic_scan;
-use static_scan::run_static_scan;
+use gdpr_cli_rs::cli::{Cli, Commands, OutputFormat};
+use gdpr_cli_rs::detectors::detect_findings;
+use gdpr_cli_rs::dynamic_scan::run_dynamic_scan;
+use gdpr_cli_rs::static_scan::run_static_scan;
 
 #[tokio::main]
 async fn main() -> Result<()> {

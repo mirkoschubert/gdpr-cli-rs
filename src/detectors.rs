@@ -141,9 +141,13 @@ pub fn detect_findings(base_url: &str, evidence: &[Evidence]) -> Vec<Finding> {
         }
     }
 
+    let wp_tracking_url_hit = evidence.iter().any(|e| {
+        e.url.contains("pixel.wp.com") || e.url.contains("stats.wp.com") || e.url.contains("s.w.org")
+    });
     if joined_code.contains("pixel.wp.com")
         || joined_code.contains("stats.wp.com")
         || joined_code.contains("s.w.org")
+        || wp_tracking_url_hit
     {
         findings.push(Finding {
             tech_id: "wordpress-tracking".to_string(),
